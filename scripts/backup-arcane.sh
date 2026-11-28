@@ -52,6 +52,14 @@ for container in arcane arcane-postgres; do
   }
 done
 
+# Preserve the exact old image reference for recovery if the Nix declaration
+# is changed before this backup runs.
+arcane_image="$(docker inspect --format '{{.Config.Image}}' arcane)"
+[[ -n "$arcane_image" ]] || {
+  printf 'Arcane running image reference is empty.\n' >&2
+  exit 1
+}
+
 arcane_volume="$(docker volume inspect --format '{{.Mountpoint}}' arcane-data)"
 [[ -d "$arcane_volume" ]] || {
   printf 'Arcane Docker volume is unavailable: arcane-data\n' >&2
@@ -142,6 +150,7 @@ tar --numeric-owner --xattrs --acls -czf "$backup_dir/projects.tar.gz" \
 cp -a "$ARCANE_ROOT/arcane.env" "$backup_dir/arcane.env"
 cp -a "$ARCANE_ROOT/postgres.env" "$backup_dir/postgres.env"
 cp -- "$MODULE_FILE" "$backup_dir/arcane.nix"
+printf '%s\n' "$arcane_image" >"$backup_dir/container-image.txt"
 
 tar -tzf "$backup_dir/arcane-data.tar.gz" >/dev/null
 tar -tzf "$backup_dir/projects.tar.gz" >/dev/null
@@ -156,7 +165,8 @@ Contents:
 - arcane-data.tar.gz: arcane-data Docker volume.
 - projects.tar.gz: /mnt/datos/arcane/projects.
 - arcane.env and postgres.env: environment files (secrets; keep private).
-- arcane.nix: NixOS container declaration used at backup time.
+- arcane.nix: NixOS container declaration present at backup time.
+- container-image.txt: exact image reference used by the running Manager before the update.
 
 The backup directory is private (0700) and its files are private (0600).
 The Manager was stopped and restored through docker-arcane.service. NixOS
