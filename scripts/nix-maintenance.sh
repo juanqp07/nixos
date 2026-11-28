@@ -908,8 +908,7 @@ backup_arcane_before_apply() {
 
 
 run_update() {
-  local automatic="${1:-no}"
-  local update_inputs="${2:-no}"
+  local update_inputs="${1:-no}"
 
   if [[ "$update_inputs" == "yes" ]]; then
     section "02" "ACTUALIZACIONES" "Sincronizando las entradas del flake"
@@ -986,7 +985,7 @@ run_maintenance() {
 
   # El mantenimiento rutinario conserva flake.lock; nix-update permite
   # refrescar los inputs de forma explícita cuando el usuario lo decide.
-  run_update "$automatic" no
+  run_update no
   case "$OPERATION" in
   switch) note "Estrategia: aplicar inmediatamente (switch)." ;;
   boot) note "Estrategia: preparar para el próximo arranque (boot)." ;;
@@ -1056,7 +1055,7 @@ update)
   capture_baseline
   show_store_usage "ANTES DE ACTUALIZAR"
   banner "MODO INTERACTIVO · actualizar y revisar antes de aplicar"
-  run_update no yes
+  run_update yes
   run_build_apply no no
   ;;
 apply)
