@@ -382,10 +382,13 @@ def main(argv: list[str] | None = None) -> int:
             )
             return 0
 
-        if not is_new_release:
-            if not confirm_image_sync(latest_tag, arguments.yes):
-                print("Arcane image synchronization skipped; the declaration was not changed.")
-                return 0
+        if not is_new_release and not confirm_image_sync(
+            latest_tag, arguments.yes
+        ):
+            print(
+                "Arcane image synchronization skipped; the declaration was not changed."
+            )
+            return 0
 
         # No server backup is run from this workstation-side editor. Atlas
         # creates the verified backup immediately before activating the
