@@ -876,7 +876,10 @@ backup_arcane_before_apply() {
   esac
 
   term_section "COPIA PREVIA DE ARCANE"
-  desired_image="$(run_step_capture     "Consultando la imagen declarada para $container"     nix eval --no-write-lock-file --raw     ".#nixosConfigurations.$HOST.config.virtualisation.oci-containers.containers.$image_attribute.image")" ||
+  desired_image="$(run_step_capture \
+    "Consultando la imagen declarada para $container" \
+    nix eval --no-write-lock-file --raw \
+    ".#nixosConfigurations.$HOST.config.virtualisation.oci-containers.containers.$image_attribute.image")" ||
     die "No se pudo consultar la imagen declarada de $container."
 
   # Authenticate before running docker in command substitution, so sudo never
@@ -898,7 +901,8 @@ backup_arcane_before_apply() {
 
   term_info "Imagen actual: $current_image"
   term_info "Imagen nueva: $desired_image"
-  run_step_show "Creando una copia de seguridad antes de cambiar $container"     sudo bash "$backup_script" ||
+  run_step_show "Creando una copia de seguridad antes de cambiar $container" \
+    sudo bash "$backup_script" ||
     die "La copia de seguridad de $container ha fallado; no se aplicará la nueva generación."
 }
 
