@@ -382,9 +382,7 @@ def main(argv: list[str] | None = None) -> int:
             )
             return 0
 
-        if not is_new_release and not confirm_image_sync(
-            latest_tag, arguments.yes
-        ):
+        if not is_new_release and not confirm_image_sync(latest_tag, arguments.yes):
             print(
                 "Arcane image synchronization skipped; the declaration was not changed."
             )
