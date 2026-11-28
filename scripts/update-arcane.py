@@ -165,12 +165,19 @@ def ensure_module_image_is_clean() -> None:
         capture_output=True,
         text=True,
     )
-    committed_reference = read_arcane_image(result.stdout)
-    current_reference = read_arcane_image(MODULE_FILE.read_text(encoding="utf-8"))
+    committed_content = result.stdout
+    current_content = MODULE_FILE.read_text(encoding="utf-8")
+    committed_reference = read_arcane_image(committed_content)
+    current_reference = read_arcane_image(current_content)
     if current_reference != committed_reference:
         raise UpdateError(
             f"The Arcane image reference in {MODULE_RELATIVE_PATH} has local changes. "
             "Commit or restore that image line before updating it."
+        )
+    if read_manager_api_url(current_content) != read_manager_api_url(committed_content):
+        raise UpdateError(
+            f"ARCANE_APP_URL in {MODULE_RELATIVE_PATH} has local changes. "
+            "Commit or restore the Manager URL before checking its running version."
         )
 
 
