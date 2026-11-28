@@ -283,6 +283,26 @@ def atomic_write(path: Path, content: str) -> None:
             os.unlink(temporary_path)
 
 
+def confirm_image_sync(version: str, automatic: bool) -> bool:
+    """Confirm normalizing the pinned image to the running stable channel."""
+    if automatic:
+        print("Automatic mode: accepting the stable Arcane image synchronization.")
+        return True
+
+    try:
+        answer = (
+            input(
+                f"Synchronize Arcane's :latest image digest with stable release "
+                f"{version}? [s/N] "
+            )
+            .strip()
+            .lower()
+        )
+    except EOFError:
+        answer = ""
+    return answer in {"s", "si", "sí", "y", "yes"}
+
+
 def ensure_not_managed_server() -> None:
     """Prevent workstation-side edits from running on Atlas or Pico."""
     hostname = socket.gethostname().split(".", maxsplit=1)[0].lower()
@@ -338,16 +358,16 @@ def main(argv: list[str] | None = None) -> int:
             )
 
         latest_tag = select_latest_same_major_release(current_manager_tag, releases)
-        if latest_tag == current_manager_tag:
+        is_new_release = latest_tag != current_manager_tag
+        if is_new_release:
+            if not confirm_update(current_manager_tag, latest_tag, arguments.yes):
+                print("Arcane update skipped; the pinned image was not changed.")
+                return 0
+        else:
             print(
                 f"No newer stable Arcane release is available within major "
-                f"version {current_version[0]}; keeping {current_manager_tag}."
+                f"version {current_version[0]}; checking the pinned stable channel."
             )
-            return 0
-
-        if not confirm_update(current_manager_tag, latest_tag, arguments.yes):
-            print("Arcane update skipped; the pinned image was not changed.")
-            return 0
 
         latest_digest = fetch_registry_digest(latest_tag)
         updated_content = replace_arcane_image(
@@ -361,6 +381,11 @@ def main(argv: list[str] | None = None) -> int:
                 ":latest and its immutable digest."
             )
             return 0
+
+        if not is_new_release:
+            if not confirm_image_sync(latest_tag, arguments.yes):
+                print("Arcane image synchronization skipped; the declaration was not changed.")
+                return 0
 
         # No server backup is run from this workstation-side editor. Atlas
         # creates the verified backup immediately before activating the
