@@ -94,6 +94,20 @@ class ImageUpdateTests(unittest.TestCase):
         self.assertEqual(updated, source)
         self.assertEqual(changes, [])
 
+    def test_arcane_manager_digest_is_reserved_for_same_major_updater(self) -> None:
+        digest = "sha256:" + "a" * 64
+        source = f'    image = "ghcr.io/getarcaneapp/manager:latest@{digest}";\n'
+
+        updated, changes = update_docker_digests.update_image_references(
+            source,
+            resolver=lambda repository, tag: self.fail(
+                "Generic digest updater must not resolve the Arcane Manager tag."
+            ),
+        )
+
+        self.assertEqual(updated, source)
+        self.assertEqual(changes, [])
+
     def test_invalid_registry_digest_is_rejected(self) -> None:
         source = '    image = "postgres:17-alpine";\n'
 

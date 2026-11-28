@@ -7,6 +7,7 @@ import importlib.util
 import json
 import os
 import re
+import socket
 import stat
 import subprocess
 import sys
@@ -17,7 +18,6 @@ from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
 AGENT_FILE = ROOT / "hosts" / "zimablade" / "configuration.nix"
-BACKUP_SCRIPT = ROOT / "scripts" / "backup-arcane-agent.sh"
 AGENT_RELATIVE_PATH = "hosts/zimablade/configuration.nix"
 AGENT_IMAGE_REPOSITORY = "ghcr.io/getarcaneapp/agent"
 VERSION_PATTERN = re.compile(r"^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
@@ -167,25 +167,28 @@ def fetch_registry_digest(tag: str) -> str:
     return module.fetch_digest(AGENT_IMAGE_REPOSITORY, tag)
 
 
-def ensure_agent_config_is_clean() -> None:
-    """Never overwrite local edits to the Agent declaration."""
+def ensure_agent_image_is_clean() -> None:
+    """Protect a local Agent image edit without blocking other NixOS changes."""
     result = subprocess.run(
-        [
-            "git",
-            "status",
-            "--porcelain=v1",
-            "--",
-            AGENT_RELATIVE_PATH,
-        ],
+        ["git", "show", f"HEAD:{AGENT_RELATIVE_PATH}"],
         cwd=ROOT,
         check=True,
         capture_output=True,
         text=True,
     )
-    if result.stdout.strip():
+    committed_content = result.stdout
+    current_content = AGENT_FILE.read_text(encoding="utf-8")
+    committed_reference = read_agent_image(committed_content)
+    current_reference = read_agent_image(current_content)
+    if current_reference != committed_reference:
         raise UpdateError(
-            "The Arcane Agent declaration has local changes. "
-            "Commit or stash them before synchronizing the Agent."
+            "The Arcane Agent image reference has local changes. "
+            "Commit or restore that image line before synchronizing it."
+        )
+    if read_manager_api_url(current_content) != read_manager_api_url(committed_content):
+        raise UpdateError(
+            "ARCANE_MANAGER_API_URL has local changes. "
+            "Commit or restore the Manager URL before synchronizing the Agent."
         )
 
 
@@ -207,17 +210,6 @@ def confirm_update(manager_tag: str, agent_tag: str, automatic: bool) -> bool:
     except EOFError:
         answer = ""
     return answer in {"s", "si", "sí", "y", "yes"}
-
-
-def create_backup() -> None:
-    """Back up the Agent volume, enrollment environment and Nix declaration."""
-    if not BACKUP_SCRIPT.is_file():
-        raise UpdateError(f"Backup script not found: {BACKUP_SCRIPT}")
-    subprocess.run(
-        ["sudo", "bash", str(BACKUP_SCRIPT)],
-        cwd=ROOT,
-        check=True,
-    )
 
 
 def atomic_write(path: Path, content: str) -> None:
@@ -244,6 +236,16 @@ def atomic_write(path: Path, content: str) -> None:
             os.unlink(temporary_path)
 
 
+def ensure_not_managed_server() -> None:
+    """Prevent workstation-side edits from running on Atlas or Pico."""
+    hostname = socket.gethostname().split(".", maxsplit=1)[0].lower()
+    if hostname in {"atlas", "pico"}:
+        raise UpdateError(
+            "Run this updater from the central workstation. Atlas and Pico "
+            "only consume configuration from GitHub."
+        )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=(
@@ -259,7 +261,8 @@ def main(argv: list[str] | None = None) -> int:
     arguments = parser.parse_args(argv)
 
     try:
-        ensure_agent_config_is_clean()
+        ensure_not_managed_server()
+        ensure_agent_image_is_clean()
         agent_content = AGENT_FILE.read_text(encoding="utf-8")
         manager_api_url = read_manager_api_url(agent_content)
         manager_tag = fetch_manager_version(manager_api_url)
@@ -302,12 +305,9 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Arcane Agent {manager_tag} is already pinned to this digest.")
             return 0
 
-        print(f"Creating a backup before updating Pico's Arcane Agent {agent_tag}...")
-        create_backup()
-
-        # Recheck the Agent declaration after the backup; never overwrite edits
-        # made while the registry was being queried or the backup was running.
-        ensure_agent_config_is_clean()
+        # Recheck the file snapshot; the actual backup is created on Pico
+        # immediately before NixOS activates the new Agent image.
+        ensure_agent_image_is_clean()
         current_agent = AGENT_FILE.read_text(encoding="utf-8")
         if current_agent != agent_content:
             raise UpdateError(

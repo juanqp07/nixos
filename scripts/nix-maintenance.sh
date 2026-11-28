@@ -110,13 +110,6 @@ print_summary() {
   if [[ "$PACKAGE_DIFF_AVAILABLE" == yes ]]; then
     term_info "Paquetes: $PACKAGE_UPDATED modificados · $PACKAGE_ADDED añadidos · $PACKAGE_REMOVED eliminados"
   fi
-  if [[ "$ARCANE_UPDATED" == yes ]]; then
-    term_info "Arcane: $ARCANE_VERSION_BEFORE → $ARCANE_VERSION_AFTER (cambio local pendiente de commit)"
-  fi
-  if [[ "$ARCANE_AGENT_UPDATED" == yes ]]; then
-    term_info "Arcane Agent: $ARCANE_AGENT_VERSION_BEFORE → $ARCANE_AGENT_VERSION_AFTER (cambio local pendiente de commit)"
-  fi
-
   case "$REBOOT_STATUS" in
   required)
     term_warning "Reinicio: necesario"
@@ -194,12 +187,6 @@ PACKAGE_DIFF_AVAILABLE=no
 PACKAGE_UPDATED=0
 PACKAGE_ADDED=0
 PACKAGE_REMOVED=0
-ARCANE_UPDATED=no
-ARCANE_VERSION_BEFORE=""
-ARCANE_VERSION_AFTER=""
-ARCANE_AGENT_UPDATED=no
-ARCANE_AGENT_VERSION_BEFORE=""
-ARCANE_AGENT_VERSION_AFTER=""
 REBOOT_STATUS=unknown
 
 notify_desktop() {
@@ -820,6 +807,7 @@ refresh_reboot_status() {
 
 apply_generation() {
   section "05" "ACTIVACIÓN" "Desplegando la generación validada"
+  backup_arcane_before_apply
   case "$OPERATION" in
   switch)
     run_step_show "Aplicando la configuración ahora" sudo nixos-rebuild switch --no-write-lock-file --flake ".#$HOST"
@@ -867,85 +855,66 @@ update_flatpak_apps() {
   fi
 }
 
-read_arcane_version() {
-  sed -nE 's/.*ghcr\.io\/getarcaneapp\/manager:(v[0-9]+\.[0-9]+\.[0-9]+)@sha256:[0-9a-f]{64}.*/\1/p' \
-    "$FLAKE_DIR/modules/atlas/arcane.nix" | sed -n '1p'
-}
+backup_arcane_before_apply() {
+  local container image_attribute backup_script declaration desired_image current_image
+  local desired_digest current_digest
 
-update_arcane() {
-  local automatic="$1"
-  local before after
-  local -a args=()
+  case "$HOST" in
+  atlas)
+    container="arcane"
+    image_attribute="arcane"
+    backup_script="$SCRIPT_DIR/backup-arcane.sh"
+    declaration="modules/atlas/arcane.nix"
+    ;;
+  pico)
+    container="arcane-agent"
+    image_attribute="arcane-agent"
+    backup_script="$SCRIPT_DIR/backup-arcane-agent.sh"
+    declaration="hosts/zimablade/configuration.nix"
+    ;;
+  *)
+    return 0
+    ;;
+  esac
 
-  [[ "$HOST" == "atlas" ]] || return 0
+  term_section "COPIA PREVIA DE ARCANE"
+  if ! git diff --quiet HEAD -- "$declaration"; then
+    git diff HEAD -- "$declaration" >&2 || true
+    die "La declaración $declaration tiene cambios locales. Atlas y Pico solo aplican configuraciones recibidas de GitHub; revisa o restaura el archivo antes de continuar."
+  fi
 
-  term_section "ACTUALIZACIÓN DE ARCANE"
-  term_info "Buscando una release estable compatible con la versión principal instalada."
-  before="$(read_arcane_version)"
-  if [[ -z "$before" ]]; then
-    warning "No se ha podido leer la imagen fijada de Arcane; se omite su actualización."
+  desired_image="$(run_step_capture \
+    "Consultando la imagen declarada para $container" \
+    nix eval --no-write-lock-file --raw \
+    ".#nixosConfigurations.$HOST.config.virtualisation.oci-containers.containers.$image_attribute.image")" ||
+    die "No se pudo consultar la imagen declarada de $container."
+
+  # Authenticate before running docker in command substitution, so sudo never
+  # competes with the maintenance spinner for terminal input.
+  sudo -v || die "No se pudo autenticar para comprobar la imagen actual de $container."
+  current_image="$(sudo docker inspect --format '{{.Config.Image}}' "$container" 2>/dev/null || true)"
+
+  [[ -n "$desired_image" ]] || die "La imagen declarada de $container está vacía."
+  [[ -n "$current_image" ]] ||
+    die "No se pudo leer la imagen actual de $container; se cancela la aplicación para no omitir la copia de seguridad."
+
+  desired_digest="${desired_image##*@}"
+  current_digest="${current_image##*@}"
+  if [[ "$desired_image" == "$current_image" ]] ||
+    [[ "$desired_digest" == "$current_digest" && "$desired_digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+    term_skip "La imagen de $container no cambia; no hace falta crear una copia adicional."
     return 0
   fi
 
-  if [[ "$automatic" == "yes" ]]; then
-    args+=(--yes)
-  fi
-
-  # Se ejecuta en primer plano para que la confirmación interactiva sea visible.
-  if ! python3 "$SCRIPT_DIR/update-arcane.py" "${args[@]}"; then
-    warning "No se ha actualizado Arcane. El mantenimiento NixOS continuará."
-    return 0
-  fi
-
-  after="$(read_arcane_version)"
-  if [[ -n "$after" && "$after" != "$before" ]]; then
-    ARCANE_UPDATED=yes
-    ARCANE_VERSION_BEFORE="$before"
-    ARCANE_VERSION_AFTER="$after"
-  fi
-}
-
-read_arcane_agent_version() {
-  sed -nE 's/.*ghcr\.io\/getarcaneapp\/agent:(v[0-9]+\.[0-9]+\.[0-9]+)@sha256:[0-9a-f]{64}.*/\1/p' \
-    "$FLAKE_DIR/hosts/zimablade/configuration.nix" | sed -n '1p'
-}
-
-update_arcane_agent() {
-  local automatic="$1"
-  local before after
-  local -a args=()
-
-  [[ "$HOST" == "pico" ]] || return 0
-
-  term_section "ACTUALIZACIÓN DEL AGENTE ARCANE"
-  term_info "Comprobando que el agente de Pico coincide con la versión fijada del Manager en Atlas."
-  before="$(read_arcane_agent_version)"
-  if [[ -z "$before" ]]; then
-    warning "No se ha podido leer la imagen fijada del Agent; se omite su actualización."
-    return 0
-  fi
-
-  if [[ "$automatic" == "yes" ]]; then
-    args+=(--yes)
-  fi
-
-  # El Manager fijado en atlas/arcane.nix es la fuente de verdad para la versión del agente.
-  if ! python3 "$SCRIPT_DIR/update-arcane-agent.py" "${args[@]}"; then
-    warning "No se ha actualizado Arcane Agent. El mantenimiento NixOS continuará."
-    return 0
-  fi
-
-  after="$(read_arcane_agent_version)"
-  if [[ -n "$after" && "$after" != "$before" ]]; then
-    ARCANE_AGENT_UPDATED=yes
-    ARCANE_AGENT_VERSION_BEFORE="$before"
-    ARCANE_AGENT_VERSION_AFTER="$after"
-  fi
+  term_info "Imagen actual: $current_image"
+  term_info "Imagen nueva: $desired_image"
+  run_step_show "Creando una copia de seguridad antes de cambiar $container" \
+    sudo bash "$backup_script" ||
+    die "La copia de seguridad de $container ha fallado; no se aplicará la nueva generación."
 }
 
 run_update() {
-  local automatic="${1:-no}"
-  local update_inputs="${2:-no}"
+  local update_inputs="${1:-no}"
 
   if [[ "$update_inputs" == "yes" ]]; then
     section "02" "ACTUALIZACIONES" "Sincronizando las entradas del flake"
@@ -954,8 +923,14 @@ run_update() {
     section "02" "ACTUALIZACIONES" "Conservando las versiones fijadas en flake.lock"
   fi
 
-  update_arcane "$automatic"
-  update_arcane_agent "$automatic"
+  case "$HOST" in
+  atlas)
+    term_info "Arcane Manager: la versión se cambia en el equipo principal y llega a Atlas mediante Git pull."
+    ;;
+  pico)
+    term_info "Arcane Agent: la versión se cambia en el equipo principal y llega a Pico mediante Git pull."
+    ;;
+  esac
 
   if [[ "$update_inputs" == "yes" ]]; then
     cp -- "$FLAKE_DIR/flake.lock" "$LOCK_SNAPSHOT"
@@ -1016,7 +991,7 @@ run_maintenance() {
 
   # El mantenimiento rutinario conserva flake.lock; nix-update permite
   # refrescar los inputs de forma explícita cuando el usuario lo decide.
-  run_update "$automatic" no
+  run_update no
   case "$OPERATION" in
   switch) note "Estrategia: aplicar inmediatamente (switch)." ;;
   boot) note "Estrategia: preparar para el próximo arranque (boot)." ;;
@@ -1086,7 +1061,7 @@ update)
   capture_baseline
   show_store_usage "ANTES DE ACTUALIZAR"
   banner "MODO INTERACTIVO · actualizar y revisar antes de aplicar"
-  run_update no yes
+  run_update yes
   run_build_apply no no
   ;;
 apply)

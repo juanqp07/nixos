@@ -88,8 +88,9 @@
         };
 
         arcane = {
-          # Fijar la versión evita que :latest adelante el Manager a la rama v3-next.
-          image = "ghcr.io/getarcaneapp/manager:v3.1.1@sha256:f12cfe86238b892956d945681613e9056676ca0cda0d980abacad033ebb72bee";
+          # Canal estable oficial; Arcane publica las builds preliminares en :next.
+          # El digest mantiene cada generación reproducible aunque el tag latest avance.
+          image = "ghcr.io/getarcaneapp/manager:latest@sha256:511a3f455fed51f601ff729931e12871ae1c8d098655686ec7ad6ee628897b1a";
           autoStart = true;
 
           # NixOS gestiona el ciclo de vida; desactivar el updater interno evita
