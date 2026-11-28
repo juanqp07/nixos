@@ -7,9 +7,9 @@ import importlib.util
 import json
 import os
 import re
+import socket
 import stat
 import subprocess
-import socket
 import sys
 import tempfile
 from pathlib import Path
@@ -24,9 +24,7 @@ RELEASES_URL = "https://api.github.com/repos/getarcaneapp/arcane/releases?per_pa
 USER_AGENT = "juanqp07-nixos-arcane-updater/1.0"
 VERSION_PATTERN = re.compile(r"^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
 DIGEST_PATTERN = re.compile(r"^sha256:[0-9a-f]{64}$")
-MANAGER_API_URL_PATTERN = re.compile(
-    r'ARCANE_APP_URL\s*=\s*"(https?://[^"]+)"\s*;'
-)
+MANAGER_API_URL_PATTERN = re.compile(r'ARCANE_APP_URL\s*=\s*"(https?://[^"]+)"\s*;')
 MANAGER_API_TIMEOUT = 10
 IMAGE_PATTERN = re.compile(
     r'^(?P<prefix>[ \t]*image[ \t]*=[ \t]*")'
@@ -73,7 +71,9 @@ def read_arcane_image(content: str) -> tuple[str, str]:
 def replace_arcane_image(content: str, tag: str, digest: str) -> str:
     """Replace only the Arcane Manager tag and digest."""
     if tag != "latest":
-        raise UpdateError("Arcane Manager must use the official :latest stable channel.")
+        raise UpdateError(
+            "Arcane Manager must use the official :latest stable channel."
+        )
     if not DIGEST_PATTERN.fullmatch(digest):
         raise UpdateError(f"Invalid GHCR digest for Arcane: {digest!r}")
 
@@ -371,9 +371,7 @@ def main(argv: list[str] | None = None) -> int:
             )
 
         atomic_write(MODULE_FILE, updated_content)
-        print(
-            f"Arcane image updated: running {current_manager_tag} -> {latest_tag}."
-        )
+        print(f"Arcane image updated: running {current_manager_tag} -> {latest_tag}.")
         print(
             "The declaration uses :latest pinned to the release digest. "
             "Review, commit and push this change from the workstation."
