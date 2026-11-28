@@ -175,12 +175,19 @@ def ensure_agent_image_is_clean() -> None:
         capture_output=True,
         text=True,
     )
-    committed_reference = read_agent_image(result.stdout)
-    current_reference = read_agent_image(AGENT_FILE.read_text(encoding="utf-8"))
+    committed_content = result.stdout
+    current_content = AGENT_FILE.read_text(encoding="utf-8")
+    committed_reference = read_agent_image(committed_content)
+    current_reference = read_agent_image(current_content)
     if current_reference != committed_reference:
         raise UpdateError(
             "The Arcane Agent image reference has local changes. "
             "Commit or restore that image line before synchronizing it."
+        )
+    if read_manager_api_url(current_content) != read_manager_api_url(committed_content):
+        raise UpdateError(
+            "ARCANE_MANAGER_API_URL has local changes. "
+            "Commit or restore the Manager URL before synchronizing the Agent."
         )
 
 
