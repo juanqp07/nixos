@@ -9,6 +9,7 @@ import os
 import re
 import stat
 import subprocess
+import socket
 import sys
 import tempfile
 from pathlib import Path
@@ -282,6 +283,16 @@ def atomic_write(path: Path, content: str) -> None:
             os.unlink(temporary_path)
 
 
+def ensure_not_managed_server() -> None:
+    """Prevent workstation-side edits from running on Atlas or Pico."""
+    hostname = socket.gethostname().split(".", maxsplit=1)[0].lower()
+    if hostname in {"atlas", "pico"}:
+        raise UpdateError(
+            "Run this updater from the central workstation. Atlas and Pico "
+            "only consume configuration from GitHub."
+        )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=(
@@ -297,6 +308,7 @@ def main(argv: list[str] | None = None) -> int:
     arguments = parser.parse_args(argv)
 
     try:
+        ensure_not_managed_server()
         ensure_module_image_is_clean()
         original_content = MODULE_FILE.read_text(encoding="utf-8")
         current_image_tag, _current_digest = read_arcane_image(original_content)
