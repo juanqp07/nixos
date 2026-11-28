@@ -17,7 +17,6 @@ from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
 AGENT_FILE = ROOT / "hosts" / "zimablade" / "configuration.nix"
-BACKUP_SCRIPT = ROOT / "scripts" / "backup-arcane-agent.sh"
 AGENT_RELATIVE_PATH = "hosts/zimablade/configuration.nix"
 AGENT_IMAGE_REPOSITORY = "ghcr.io/getarcaneapp/agent"
 VERSION_PATTERN = re.compile(r"^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
@@ -167,25 +166,21 @@ def fetch_registry_digest(tag: str) -> str:
     return module.fetch_digest(AGENT_IMAGE_REPOSITORY, tag)
 
 
-def ensure_agent_config_is_clean() -> None:
-    """Never overwrite local edits to the Agent declaration."""
+def ensure_agent_image_is_clean() -> None:
+    """Protect a local Agent image edit without blocking other NixOS changes."""
     result = subprocess.run(
-        [
-            "git",
-            "status",
-            "--porcelain=v1",
-            "--",
-            AGENT_RELATIVE_PATH,
-        ],
+        ["git", "show", f"HEAD:{AGENT_RELATIVE_PATH}"],
         cwd=ROOT,
         check=True,
         capture_output=True,
         text=True,
     )
-    if result.stdout.strip():
+    committed_reference = read_agent_image(result.stdout)
+    current_reference = read_agent_image(AGENT_FILE.read_text(encoding="utf-8"))
+    if current_reference != committed_reference:
         raise UpdateError(
-            "The Arcane Agent declaration has local changes. "
-            "Commit or stash them before synchronizing the Agent."
+            "The Arcane Agent image reference has local changes. "
+            "Commit or restore that image line before synchronizing it."
         )
 
 
@@ -207,17 +202,6 @@ def confirm_update(manager_tag: str, agent_tag: str, automatic: bool) -> bool:
     except EOFError:
         answer = ""
     return answer in {"s", "si", "sí", "y", "yes"}
-
-
-def create_backup() -> None:
-    """Back up the Agent volume, enrollment environment and Nix declaration."""
-    if not BACKUP_SCRIPT.is_file():
-        raise UpdateError(f"Backup script not found: {BACKUP_SCRIPT}")
-    subprocess.run(
-        ["sudo", "bash", str(BACKUP_SCRIPT)],
-        cwd=ROOT,
-        check=True,
-    )
 
 
 def atomic_write(path: Path, content: str) -> None:
@@ -259,7 +243,7 @@ def main(argv: list[str] | None = None) -> int:
     arguments = parser.parse_args(argv)
 
     try:
-        ensure_agent_config_is_clean()
+        ensure_agent_image_is_clean()
         agent_content = AGENT_FILE.read_text(encoding="utf-8")
         manager_api_url = read_manager_api_url(agent_content)
         manager_tag = fetch_manager_version(manager_api_url)
@@ -302,12 +286,9 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Arcane Agent {manager_tag} is already pinned to this digest.")
             return 0
 
-        print(f"Creating a backup before updating Pico's Arcane Agent {agent_tag}...")
-        create_backup()
-
-        # Recheck the Agent declaration after the backup; never overwrite edits
-        # made while the registry was being queried or the backup was running.
-        ensure_agent_config_is_clean()
+        # Recheck the file snapshot; the actual backup is created on Pico
+        # immediately before NixOS activates the new Agent image.
+        ensure_agent_image_is_clean()
         current_agent = AGENT_FILE.read_text(encoding="utf-8")
         if current_agent != agent_content:
             raise UpdateError(
