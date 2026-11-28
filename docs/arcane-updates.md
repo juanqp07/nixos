@@ -130,6 +130,7 @@ Las copias se guardan en
 - Directorio de proyectos `/mnt/datos/arcane/projects`.
 - `arcane.env` y `postgres.env`.
 - Declaración `modules/atlas/arcane.nix`.
+- `container-image.txt` con la referencia exacta de la imagen que estaba ejecutándose.
 
 El script detiene el servicio del Manager durante la copia y lo restaura
 mediante systemd. Los contenedores gestionados por `oci-containers` se recrean
