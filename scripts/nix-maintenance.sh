@@ -856,7 +856,7 @@ update_flatpak_apps() {
 }
 
 backup_arcane_before_apply() {
-  local container image_attribute backup_script desired_image current_image
+  local container image_attribute backup_script declaration desired_image current_image
   local desired_digest current_digest
 
   case "$HOST" in
@@ -864,11 +864,13 @@ backup_arcane_before_apply() {
     container="arcane"
     image_attribute="arcane"
     backup_script="$SCRIPT_DIR/backup-arcane.sh"
+    declaration="modules/atlas/arcane.nix"
     ;;
   pico)
     container="arcane-agent"
     image_attribute="arcane-agent"
     backup_script="$SCRIPT_DIR/backup-arcane-agent.sh"
+    declaration="hosts/zimablade/configuration.nix"
     ;;
   *)
     return 0
@@ -876,6 +878,11 @@ backup_arcane_before_apply() {
   esac
 
   term_section "COPIA PREVIA DE ARCANE"
+  if ! git diff --quiet HEAD -- "$declaration"; then
+    git diff HEAD -- "$declaration" >&2 || true
+    die "La declaración $declaration tiene cambios locales. Atlas y Pico solo aplican configuraciones recibidas de GitHub; revisa o restaura el archivo antes de continuar."
+  fi
+
   desired_image="$(run_step_capture \
     "Consultando la imagen declarada para $container" \
     nix eval --no-write-lock-file --raw \
