@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import importlib.util
+import io
 import unittest
 from pathlib import Path
+from unittest.mock import patch
+from urllib.request import Request
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "update-arcane.py"
 SPEC = importlib.util.spec_from_file_location("update_arcane", SCRIPT)
@@ -18,8 +21,11 @@ OLD_DIGEST = "sha256:" + "a" * 64
 NEW_DIGEST = "sha256:" + "b" * 64
 SAMPLE = (
     "    arcane = {\n"
-    f'      image = "ghcr.io/getarcaneapp/manager:v2.17.3@{OLD_DIGEST}";\n'
+    f'      image = "ghcr.io/getarcaneapp/manager:latest@{OLD_DIGEST}";\n'
     "      autoStart = true;\n"
+    "      environment = {\n"
+    '        ARCANE_APP_URL = "http://192.168.1.143:3552";\n'
+    "      };\n"
     "    };\n"
 )
 
@@ -87,17 +93,17 @@ class ArcaneImageTests(unittest.TestCase):
     def test_reads_single_pinned_manager_image(self) -> None:
         self.assertEqual(
             update_arcane.read_arcane_image(SAMPLE),
-            ("v2.17.3", OLD_DIGEST),
+            ("latest", OLD_DIGEST),
         )
 
     def test_updates_only_manager_tag_and_digest(self) -> None:
         updated = update_arcane.replace_arcane_image(
             SAMPLE,
-            "v2.18.0",
+            "latest",
             NEW_DIGEST,
         )
         self.assertIn(
-            f"ghcr.io/getarcaneapp/manager:v2.18.0@{NEW_DIGEST}",
+            f"ghcr.io/getarcaneapp/manager:latest@{NEW_DIGEST}",
             updated,
         )
         self.assertIn("autoStart = true;", updated)
@@ -107,9 +113,13 @@ class ArcaneImageTests(unittest.TestCase):
         with self.assertRaises(update_arcane.UpdateError):
             update_arcane.replace_arcane_image(
                 SAMPLE,
-                "v2.18.0",
+                "latest",
                 "not-a-digest",
             )
+
+    def test_rejects_non_latest_image_channel(self) -> None:
+        with self.assertRaises(update_arcane.UpdateError):
+            update_arcane.replace_arcane_image(SAMPLE, "next", NEW_DIGEST)
 
     def test_rejects_missing_or_duplicate_manager_images(self) -> None:
         with self.assertRaises(update_arcane.UpdateError):
@@ -117,6 +127,52 @@ class ArcaneImageTests(unittest.TestCase):
 
         with self.assertRaises(update_arcane.UpdateError):
             update_arcane.read_arcane_image(SAMPLE + SAMPLE)
+
+
+class ArcaneManagerApiTests(unittest.TestCase):
+    def test_reads_manager_api_url_from_nix_module(self) -> None:
+        self.assertEqual(
+            update_arcane.read_manager_api_url(SAMPLE),
+            "http://192.168.1.143:3552",
+        )
+
+    def test_rejects_missing_or_duplicate_manager_api_url(self) -> None:
+        no_url = 'image = "ghcr.io/getarcaneapp/manager:latest@' + OLD_DIGEST + '";'
+        with self.assertRaises(update_arcane.UpdateError):
+            update_arcane.read_manager_api_url(no_url)
+        with self.assertRaises(update_arcane.UpdateError):
+            update_arcane.read_manager_api_url(SAMPLE + SAMPLE)
+
+    def test_rejects_unsafe_manager_api_url(self) -> None:
+        invalid = SAMPLE.replace(
+            "http://192.168.1.143:3552",
+            "ftp://atlas:3552",
+        )
+        with self.assertRaises(update_arcane.UpdateError):
+            update_arcane.read_manager_api_url(invalid)
+
+    def test_fetches_running_manager_version(self) -> None:
+        response = io.BytesIO(b'{"currentVersion":"v3.1.1"}')
+        with patch.object(update_arcane, "urlopen", return_value=response) as mocked:
+            self.assertEqual(
+                update_arcane.fetch_manager_version("http://192.168.1.143:3552"),
+                "v3.1.1",
+            )
+        request = mocked.call_args.args[0]
+        self.assertIsInstance(request, Request)
+        self.assertEqual(
+            request.full_url,
+            "http://192.168.1.143:3552/api/app/version",
+        )
+        self.assertEqual(mocked.call_args.kwargs["timeout"], 10)
+
+    def test_rejects_invalid_manager_version_response(self) -> None:
+        response = io.BytesIO(b'{"currentVersion":"not-a-version"}')
+        with (
+            patch.object(update_arcane, "urlopen", return_value=response),
+            self.assertRaises(update_arcane.UpdateError),
+        ):
+            update_arcane.fetch_manager_version("http://192.168.1.143:3552")
 
 
 if __name__ == "__main__":
