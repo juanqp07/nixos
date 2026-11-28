@@ -162,7 +162,9 @@ def main() -> None:
         total_changes += len(changes)
 
     if skipped_managed:
-        print("Arcane Manager digest is managed separately by scripts/update-arcane.py (same-major guard).")
+        print(
+            "Arcane Manager digest is managed separately by scripts/update-arcane.py (same-major guard)."
+        )
     if total_changes == 0:
         print("All automatically managed OCI image digests are already current.")
     else:
