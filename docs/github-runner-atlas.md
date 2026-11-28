@@ -6,9 +6,11 @@ Atlas aloja tres registros independientes de GitHub Actions para los repositorio
 
 | Runner | Repositorio | Etiqueta adicional |
 |---|---|---|
-| `atlas-fctv` | `juanqp07/fctv` | `fctv` |
-| `atlas-fctv-2` | `juanqp07/fctv` | `fctv` |
+| `atlas-cauce` | `juanqp07/fctv` | `fctv` |
+| `atlas-cauce-2` | `juanqp07/fctv` | `fctv` |
 | `atlas-kigo` | `juanqp07/kigo` | `kigo` |
+
+Los dos runners de FCTV se renombran a `atlas-cauce` y `atlas-cauce-2`. Se conserva deliberadamente la etiqueta `fctv` para no romper los workflows existentes (`runs-on: [..., fctv]`); también se conserva el repositorio `juanqp07/fctv` y su PAT `/var/lib/secrets/github-runner/fctv.token`.
 
 Los tres registros son **persistentes**: un listener permanece conectado y procesa trabajos sucesivos. FCTV dispone de dos workers para ejecutar hasta dos jobs en paralelo; Kigo tiene uno. Cada servicio tiene su propio nombre, estado, workspace y usuario dinámico de systemd. Los tres comparten una slice limitada conjuntamente a 3 CPU equivalentes y 10 GiB de RAM (8 GiB como umbral alto), con prioridad reducida frente a los servicios normales de Atlas.
 
@@ -54,7 +56,7 @@ Se conserva `NIX_LD` y `NIX_LD_LIBRARY_PATH` explícitamente en los servicios pa
 
 Los runners usan `ephemeral = false` porque Atlas es un host fijo, no un pool efímero autoscalado. La sesión y el registro de GitHub se mantienen entre trabajos; el listener no se desregistra ni se vuelve a registrar después de cada job. Así se evita la carrera que se producía al registrar repetidamente el mismo nombre con `--replace` mientras GitHub todavía estaba cerrando la sesión anterior.
 
-El estado de autenticación permanece en `/var/lib/github-runner/<servicio>`; cada workspace está en el `RuntimeDirectory` de systemd bajo `/run/github-runner/<servicio>`. Los directorios de trabajo se limpian al iniciar el servicio, mientras que las credenciales locales necesarias para conservar el registro se mantienen.
+El estado de autenticación permanece en `/var/lib/github-runner/<servicio>`; los workspaces persistentes están en `/var/lib/github-runner-work/<runner>` y se mantienen separados por runner. Los nombres de servicio y sus directorios de estado para FCTV pasan a ser `cauce` y `cauce2`; los nombres remotos pasan a `atlas-cauce` y `atlas-cauce-2`.
 
 La recuperación no depende de borrar los registros a mano:
 
@@ -115,22 +117,22 @@ Programa la migración cuando no haya jobs en ejecución. Primero construye la n
 sudo nixos-rebuild build --flake .#atlas
 
 sudo systemctl stop \
-  github-runner-fctv.service \
-  github-runner-fctv2.service \
+  github-runner-cauce.service \
+  github-runner-cauce2.service \
   github-runner-kigo.service \
   github-buildkit.service
 
 sudo nixos-rebuild switch --flake .#atlas
 sudo systemctl reset-failed \
-  github-runner-fctv.service \
-  github-runner-fctv2.service \
+  github-runner-cauce.service \
+  github-runner-cauce2.service \
   github-runner-kigo.service \
   github-buildkit.service
 
 sudo systemctl start \
   github-buildkit.service \
-  github-runner-fctv.service \
-  github-runner-fctv2.service \
+  github-runner-cauce.service \
+  github-runner-cauce2.service \
   github-runner-kigo.service
 ```
 
@@ -138,8 +140,8 @@ Comprueba los cuatro servicios:
 
 ```bash
 systemctl status \
-  github-runner-fctv \
-  github-runner-fctv2 \
+  github-runner-cauce \
+  github-runner-cauce2 \
   github-runner-kigo \
   github-buildkit --no-pager
 ```
@@ -147,7 +149,7 @@ systemctl status \
 El estado esperado es `active (running)`. Los runners deben aparecer como `Idle` en GitHub cuando no tienen jobs asignados. Para seguir su actividad:
 
 ```bash
-journalctl -u github-runner-fctv -u github-runner-fctv2 -u github-runner-kigo -f
+journalctl -u github-runner-cauce -u github-runner-cauce2 -u github-runner-kigo -f
 ```
 
 ```bash
