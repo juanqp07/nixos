@@ -28,6 +28,7 @@ ACCEPT_MANIFESTS = (
     "application/vnd.docker.distribution.manifest.v2+json"
 )
 USER_AGENT = "juanqp07-nixos-container-digest-updater/1.0"
+MANUALLY_MANAGED_REPOSITORIES = {"ghcr.io/getarcaneapp/manager"}
 
 
 def parse_image_reference(reference: str) -> tuple[str, str, str | None]:
@@ -126,6 +127,9 @@ def update_image_references(
     def replace(match: re.Match[str]) -> str:
         reference = match.group("reference")
         repository, tag, _ = parse_image_reference(reference)
+        if repository in MANUALLY_MANAGED_REPOSITORIES:
+            return match.group(0)
+
         new_digest = resolve(repository, tag)
         if not DIGEST_PATTERN.fullmatch(new_digest):
             raise ValueError(
@@ -144,8 +148,11 @@ def update_image_references(
 
 def main() -> None:
     total_changes = 0
+    skipped_managed = False
     for path in IMAGE_FILES:
         content = path.read_text(encoding="utf-8")
+        if "ghcr.io/getarcaneapp/manager:" in content:
+            skipped_managed = True
         updated, changes = update_image_references(content)
         if updated != content:
             path.write_text(updated, encoding="utf-8")
@@ -154,8 +161,10 @@ def main() -> None:
             print(f"{path.relative_to(ROOT)}: {change}")
         total_changes += len(changes)
 
+    if skipped_managed:
+        print("Arcane Manager digest is managed separately by scripts/update-arcane.py (same-major guard).")
     if total_changes == 0:
-        print("All declared OCI images already use the current registry digests.")
+        print("All automatically managed OCI image digests are already current.")
     else:
         print(f"Updated {total_changes} OCI image digest reference(s).")
 
