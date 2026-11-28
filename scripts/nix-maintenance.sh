@@ -913,7 +913,6 @@ backup_arcane_before_apply() {
     die "La copia de seguridad de $container ha fallado; no se aplicará la nueva generación."
 }
 
-
 run_update() {
   local update_inputs="${1:-no}"
 
