@@ -73,17 +73,25 @@ jobs:
             echo "has_changes=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Commit and push dependency updates
-        if: steps.changes.outputs.has_changes == 'true'
+      - name: Commit dependency updates and synchronize automation branch
         env:
           GH_TOKEN: ${{ github.token }}
           BRANCH: ${{ steps.branch.outputs.branch }}
           REMOTE_SHA: ${{ steps.branch.outputs.remote_sha }}
+          HAS_CHANGES: ${{ steps.changes.outputs.has_changes }}
         run: |
           set -Eeuo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "chore(deps): update Flake inputs and container digests"
+
+          if [[ "$HAS_CHANGES" == "true" ]]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "chore(deps): update Flake inputs and container digests"
+          elif [[ -z "$REMOTE_SHA" ]]; then
+            echo "No dependency changes and no existing automation branch; nothing to synchronize."
+            exit 0
+          else
+            echo "No dependency changes; synchronizing the automation branch with the latest main."
+          fi
 
           auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 --wrap=0)"
           if [[ -n "$REMOTE_SHA" ]]; then
@@ -108,16 +116,75 @@ jobs:
 
           No deployment is performed. The PR must pass the quality gate and all five NixOS host evaluations before it is merged."
 
-          existing_pr="$(gh pr list --repo "$GITHUB_REPOSITORY" --state open \
-            --head "$GITHUB_REPOSITORY_OWNER:$BRANCH" --json number --jq '.[0].number // empty')"
+          find_open_pr() {
+            gh api --method GET "repos/$GITHUB_REPOSITORY/pulls" \
+              -f state=open \
+              -f base=main \
+              -f head="$GITHUB_REPOSITORY_OWNER:$BRANCH" \
+              -F per_page=100 \
+              --jq '.[0].number // empty'
+          }
+
+          update_pr() {
+            local number="$1"
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/pulls/$number" \
+              -f title="$title" -f body="$body" >/dev/null
+          }
+
+          # Query the Pull Requests REST API directly. A failed lookup must stop
+          # the workflow rather than being mistaken for "no PR" and creating a duplicate.
+          existing_pr="$(find_open_pr)"
 
           if [[ -n "$existing_pr" ]]; then
-            gh pr edit "$existing_pr" --repo "$GITHUB_REPOSITORY" \
-              --title "$title" --body "$body"
-            echo "number=$existing_pr" >> "$GITHUB_OUTPUT"
+            update_pr "$existing_pr"
+            echo "Updated existing dependency PR #$existing_pr."
           else
-            gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$BRANCH" \
-              --title "$title" --body "$body"
+            if created_pr="$(gh api --method POST "repos/$GITHUB_REPOSITORY/pulls" \
+              -f title="$title" \
+              -f head="$BRANCH" \
+              -f base=main \
+              -f body="$body" \
+              --jq '.number')"; then
+              existing_pr="$created_pr"
+              echo "Created dependency PR #$existing_pr."
+            else
+              create_status=$?
+              # Recover from a concurrent creation without hiding unrelated API errors.
+              existing_pr="$(find_open_pr)"
+              if [[ -z "$existing_pr" ]]; then
+                echo "::error::Could not create or locate the dependency pull request."
+                exit "$create_status"
+              fi
+              update_pr "$existing_pr"
+              echo "Updated dependency PR #$existing_pr after a concurrent creation."
+            fi
+          fi
+
+          echo "number=$existing_pr" >> "$GITHUB_OUTPUT"
+
+      - name: Close obsolete dependency pull request
+        if: steps.changes.outputs.has_changes == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ steps.branch.outputs.branch }}
+        run: |
+          set -Eeuo pipefail
+
+          existing_pr="$(gh api --method GET "repos/$GITHUB_REPOSITORY/pulls" \
+            -f state=open \
+            -f base=main \
+            -f head="$GITHUB_REPOSITORY_OWNER:$BRANCH" \
+            -F per_page=100 \
+            --jq '.[0].number // empty')"
+
+          if [[ -n "$existing_pr" ]]; then
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/pulls/$existing_pr" \
+              -f state=closed \
+              -f body="Closed automatically because the daily dependency check found no remaining changes relative to main." \
+              >/dev/null
+            echo "Closed obsolete dependency PR #$existing_pr."
+          else
+            echo "No open dependency PR needs closing."
           fi
 
       # GITHUB_TOKEN-created pushes/PRs do not start other workflows automatically.
