@@ -59,8 +59,8 @@ let
         # Preserve the module's normal credential path and add a separate,
         # DynamicUser-owned persistent directory for the runner workspace.
         # The upstream module addresses registration state by the NixOS
-        # service key (fctv/fctv2/kigo), not by the remote runner name
-        # (atlas-fctv/atlas-fctv-2/atlas-kigo). Both paths must be declared:
+        # service key (cauce/cauce2/kigo), not by the remote runner name
+        # (atlas-cauce/atlas-cauce-2/atlas-kigo). Both paths must be declared:
         # otherwise its configure/unconfigure scripts cannot access STATE_DIR.
         StateDirectory = lib.mkForce [
           "github-runner/${systemdName}"
@@ -230,11 +230,12 @@ in
   };
 
   # Three independent persistent registrations serve two private repositories.
+  # Keep the existing "fctv" label so current FCTV workflows continue matching.
   # FCTV has two workers so its independent workflow jobs can run concurrently.
   services.github-runners = {
-    fctv = mkRunner {
-      name = "atlas-fctv";
-      systemdName = "fctv";
+    cauce = mkRunner {
+      name = "atlas-cauce";
+      systemdName = "cauce";
       url = "https://github.com/juanqp07/fctv";
       tokenFile = "/var/lib/secrets/github-runner/fctv.token";
       labels = [ "fctv" ];
@@ -254,9 +255,9 @@ in
       ];
     };
 
-    fctv2 = mkRunner {
-      name = "atlas-fctv-2";
-      systemdName = "fctv2";
+    cauce2 = mkRunner {
+      name = "atlas-cauce-2";
+      systemdName = "cauce2";
       url = "https://github.com/juanqp07/fctv";
       # The same repo-scoped PAT can register multiple runners for this repo.
       tokenFile = "/var/lib/secrets/github-runner/fctv.token";
@@ -313,13 +314,13 @@ in
   # Keep runner lifecycle policy and token prerequisites consistent for all
   # three registrations.
   systemd.services = {
-    github-runner-fctv = runnerRecovery {
-      serviceName = "fctv";
+    github-runner-cauce = runnerRecovery {
+      serviceName = "cauce";
       tokenFile = "/var/lib/secrets/github-runner/fctv.token";
     };
 
-    github-runner-fctv2 = runnerRecovery {
-      serviceName = "fctv2";
+    github-runner-cauce2 = runnerRecovery {
+      serviceName = "cauce2";
       tokenFile = "/var/lib/secrets/github-runner/fctv.token";
     };
 
