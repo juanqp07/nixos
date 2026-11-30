@@ -59,6 +59,7 @@
     pipewire.jack
     vlc
     mpv
+    jellyfin-desktop
     yt-dlp
     ffmpeg
     streamlink
