@@ -284,9 +284,7 @@ def main() -> int:
         updated_manager = replace_release_marker(manager_content, target_tag)
         updated_manager = replace_manager_digest(updated_manager, manager_digest)
         updated_agent = replace_agent_image(agent_content, target_tag, agent_digest)
-        changed = (
-            updated_manager != manager_content or updated_agent != agent_content
-        )
+        changed = updated_manager != manager_content or updated_agent != agent_content
         write_github_outputs(current_tag, target_tag, changed)
 
         if not changed:
