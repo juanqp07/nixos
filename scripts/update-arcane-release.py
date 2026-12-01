@@ -1,4 +1,4 @@
-"""Update Atlas' stable Arcane Manager digest from GitHub Actions."""
+"""Update Atlas Manager and Pico Agent to the same stable Arcane release."""
 
 from __future__ import annotations
 
@@ -13,10 +13,12 @@ from pathlib import Path
 from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
-MODULE_FILE = ROOT / "modules" / "atlas" / "arcane.nix"
-IMAGE_REPOSITORY = "ghcr.io/getarcaneapp/manager"
+MANAGER_FILE = ROOT / "modules" / "atlas" / "arcane.nix"
+AGENT_FILE = ROOT / "hosts" / "zimablade" / "configuration.nix"
+MANAGER_REPOSITORY = "ghcr.io/getarcaneapp/manager"
+AGENT_REPOSITORY = "ghcr.io/getarcaneapp/agent"
 RELEASES_URL = "https://api.github.com/repos/getarcaneapp/arcane/releases?per_page=100"
-USER_AGENT = "juanqp07-nixos-arcane-release-updater/1.0"
+USER_AGENT = "juanqp07-nixos-arcane-release-updater/1.1"
 VERSION_PATTERN = re.compile(r"^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
 DIGEST_PATTERN = re.compile(r"^sha256:[0-9a-f]{64}$")
 RELEASE_MARKER_PATTERN = re.compile(
@@ -24,9 +26,16 @@ RELEASE_MARKER_PATTERN = re.compile(
     r"(?P<version>v[0-9]+\.[0-9]+\.[0-9]+)(?P<suffix>[ \t]*)$",
     re.MULTILINE,
 )
-IMAGE_PATTERN = re.compile(
+MANAGER_IMAGE_PATTERN = re.compile(
     r'^(?P<prefix>[ \t]*image[ \t]*=[ \t]*"'
     r"ghcr\.io/getarcaneapp/manager:latest@)"
+    r"(?P<digest>sha256:[0-9a-f]{64})"
+    r'(?P<suffix>"[ \t]*;[ \t]*)$',
+    re.MULTILINE,
+)
+AGENT_IMAGE_PATTERN = re.compile(
+    r'^(?P<prefix>[ \t]*image[ \t]*=[ \t]*")'
+    r"ghcr\.io/getarcaneapp/agent:(?P<tag>v[0-9]+\.[0-9]+\.[0-9]+)@"
     r"(?P<digest>sha256:[0-9a-f]{64})"
     r'(?P<suffix>"[ \t]*;[ \t]*)$',
     re.MULTILINE,
@@ -34,7 +43,7 @@ IMAGE_PATTERN = re.compile(
 
 
 class UpdateError(RuntimeError):
-    """Raised when an Arcane update cannot be completed safely."""
+    """Raised when a coordinated Arcane update cannot be completed safely."""
 
 
 def parse_version(tag: str) -> tuple[int, int, int]:
@@ -45,13 +54,25 @@ def parse_version(tag: str) -> tuple[int, int, int]:
     return tuple(int(part) for part in match.groups())
 
 
+def assert_versions_aligned(manager_tag: str, agent_tag: str) -> None:
+    """Fail closed if the repository already declares different Arcane versions."""
+    parse_version(manager_tag)
+    parse_version(agent_tag)
+    if manager_tag != agent_tag:
+        raise UpdateError(
+            "The committed Arcane pins are not aligned: "
+            f"Manager={manager_tag}, Agent={agent_tag}. "
+            "Resolve this mismatch manually before enabling coordinated updates."
+        )
+
+
 def read_release_marker(content: str) -> str:
     """Read the release version represented by the pinned Manager digest."""
     matches = list(RELEASE_MARKER_PATTERN.finditer(content))
     if len(matches) != 1:
         raise UpdateError(
             "Expected exactly one '# Stable release represented by this digest' "
-            f"marker in {MODULE_FILE.relative_to(ROOT)}; found {len(matches)}."
+            f"marker in {MANAGER_FILE.relative_to(ROOT)}; found {len(matches)}."
         )
     tag = matches[0].group("version")
     parse_version(tag)
@@ -59,7 +80,7 @@ def read_release_marker(content: str) -> str:
 
 
 def replace_release_marker(content: str, tag: str) -> str:
-    """Update the tracked stable release marker without changing other Nix content."""
+    """Update the tracked release version associated with the Manager digest."""
     parse_version(tag)
     matches = list(RELEASE_MARKER_PATTERN.finditer(content))
     if len(matches) != 1:
@@ -74,7 +95,7 @@ def replace_release_marker(content: str, tag: str) -> str:
 
 def read_manager_digest(content: str) -> str:
     """Read the one digest-pinned official :latest Manager image."""
-    matches = list(IMAGE_PATTERN.finditer(content))
+    matches = list(MANAGER_IMAGE_PATTERN.finditer(content))
     if len(matches) != 1:
         raise UpdateError(
             "Expected exactly one digest-pinned ghcr.io/getarcaneapp/manager:latest "
@@ -86,8 +107,8 @@ def read_manager_digest(content: str) -> str:
 def replace_manager_digest(content: str, digest: str) -> str:
     """Replace only the official Manager image digest."""
     if not DIGEST_PATTERN.fullmatch(digest):
-        raise UpdateError(f"Invalid GHCR digest for Arcane: {digest!r}")
-    matches = list(IMAGE_PATTERN.finditer(content))
+        raise UpdateError(f"Invalid GHCR digest for Arcane Manager: {digest!r}")
+    matches = list(MANAGER_IMAGE_PATTERN.finditer(content))
     if len(matches) != 1:
         raise UpdateError(
             "Expected exactly one digest-pinned Arcane Manager image; "
@@ -95,6 +116,39 @@ def replace_manager_digest(content: str, digest: str) -> str:
         )
     match = matches[0]
     replacement = f"{match.group('prefix')}{digest}{match.group('suffix')}"
+    return content[: match.start()] + replacement + content[match.end() :]
+
+
+def read_agent_image(content: str) -> tuple[str, str]:
+    """Read the one digest-pinned Agent and its explicit release tag."""
+    matches = list(AGENT_IMAGE_PATTERN.finditer(content))
+    if len(matches) != 1:
+        raise UpdateError(
+            "Expected exactly one digest-pinned ghcr.io/getarcaneapp/agent image "
+            f"in {AGENT_FILE.relative_to(ROOT)}; found {len(matches)}."
+        )
+    match = matches[0]
+    tag = match.group("tag")
+    parse_version(tag)
+    return tag, match.group("digest")
+
+
+def replace_agent_image(content: str, tag: str, digest: str) -> str:
+    """Replace only the Agent release tag and its immutable registry digest."""
+    parse_version(tag)
+    if not DIGEST_PATTERN.fullmatch(digest):
+        raise UpdateError(f"Invalid GHCR digest for Arcane Agent: {digest!r}")
+    matches = list(AGENT_IMAGE_PATTERN.finditer(content))
+    if len(matches) != 1:
+        raise UpdateError(
+            "Expected exactly one digest-pinned Arcane Agent image; "
+            f"found {len(matches)}."
+        )
+    match = matches[0]
+    replacement = (
+        f"{match.group('prefix')}{AGENT_REPOSITORY}:{tag}@{digest}"
+        f"{match.group('suffix')}"
+    )
     return content[: match.start()] + replacement + content[match.end() :]
 
 
@@ -151,8 +205,8 @@ def fetch_stable_releases() -> list[str]:
     return tags
 
 
-def fetch_registry_digest(tag: str) -> str:
-    """Reuse the repository's tested anonymous OCI digest resolver for GHCR."""
+def fetch_registry_digest(repository: str, tag: str) -> str:
+    """Resolve a multi-platform digest using the shared anonymous OCI helper."""
     script_path = ROOT / "scripts" / "update-docker-digests.py"
     spec = importlib.util.spec_from_file_location("update_docker_digests", script_path)
     if spec is None or spec.loader is None:
@@ -160,14 +214,14 @@ def fetch_registry_digest(tag: str) -> str:
 
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    digest = module.fetch_digest(IMAGE_REPOSITORY, tag)
+    digest = module.fetch_digest(repository, tag)
     if not isinstance(digest, str) or not DIGEST_PATTERN.fullmatch(digest):
-        raise UpdateError(f"GHCR returned an invalid digest for Arcane {tag}.")
+        raise UpdateError(f"GHCR returned an invalid digest for {repository}:{tag}.")
     return digest
 
 
 def atomic_write(path: Path, content: str) -> None:
-    """Atomically replace the module and preserve its file permissions."""
+    """Atomically replace a file and preserve its permissions."""
     mode = stat.S_IMODE(path.stat().st_mode)
     temporary_path: str | None = None
     try:
@@ -203,9 +257,13 @@ def write_github_outputs(current_tag: str, target_tag: str, changed: bool) -> No
 
 def main() -> int:
     try:
-        content = MODULE_FILE.read_text(encoding="utf-8")
-        current_tag = read_release_marker(content)
-        read_manager_digest(content)
+        manager_content = MANAGER_FILE.read_text(encoding="utf-8")
+        agent_content = AGENT_FILE.read_text(encoding="utf-8")
+
+        current_tag = read_release_marker(manager_content)
+        read_manager_digest(manager_content)
+        current_agent_tag, _current_agent_digest = read_agent_image(agent_content)
+        assert_versions_aligned(current_tag, current_agent_tag)
 
         releases = fetch_stable_releases()
         newest_published = max(releases, key=parse_version)
@@ -216,35 +274,44 @@ def main() -> int:
             )
 
         target_tag = select_latest_same_major_release(current_tag, releases)
-        target_digest = fetch_registry_digest(target_tag)
 
-        updated = replace_release_marker(content, target_tag)
-        updated = replace_manager_digest(updated, target_digest)
-        changed = updated != content
+        # Both images must resolve before either declaration is written. If the
+        # Agent tag is not published, the workflow fails without producing a
+        # partial Manager-only update.
+        manager_digest = fetch_registry_digest(MANAGER_REPOSITORY, target_tag)
+        agent_digest = fetch_registry_digest(AGENT_REPOSITORY, target_tag)
+
+        updated_manager = replace_release_marker(manager_content, target_tag)
+        updated_manager = replace_manager_digest(updated_manager, manager_digest)
+        updated_agent = replace_agent_image(agent_content, target_tag, agent_digest)
+        changed = updated_manager != manager_content or updated_agent != agent_content
         write_github_outputs(current_tag, target_tag, changed)
 
         if not changed:
             print(
-                f"Arcane Manager is current: {current_tag} "
-                "with its verified immutable GHCR digest."
+                f"Arcane Manager and Agent are already aligned at {current_tag} "
+                "with their verified immutable GHCR digests."
             )
             return 0
 
-        atomic_write(MODULE_FILE, updated)
-        if target_tag == current_tag:
-            print(
-                f"Arcane {current_tag} keeps the same release version; "
-                "its pinned registry digest was refreshed."
-            )
-        else:
-            print(f"Arcane Manager update prepared: {current_tag} -> {target_tag}.")
+        # All release and registry checks have completed before touching either file.
+        if updated_manager != manager_content:
+            atomic_write(MANAGER_FILE, updated_manager)
+        if updated_agent != agent_content:
+            atomic_write(AGENT_FILE, updated_agent)
+
         print(
-            "Only modules/atlas/arcane.nix was changed. Review the generated PR; "
-            "no server is contacted and no deployment is performed."
+            f"Coordinated Arcane update prepared: Manager and Agent "
+            f"{current_tag} -> {target_tag}."
+        )
+        print(
+            "Only the Manager and Agent image declarations were changed. "
+            "Review the single generated PR; no server is contacted and no "
+            "deployment is performed."
         )
         return 0
     except (OSError, ValueError, TimeoutError, UpdateError) as error:
-        print(f"Arcane Manager update failed: {error}", file=sys.stderr)
+        print(f"Coordinated Arcane update failed: {error}", file=sys.stderr)
         return 1
 
 
