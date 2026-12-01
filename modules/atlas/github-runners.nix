@@ -140,7 +140,6 @@ let
         # Keep the configured PAT inaccessible as well.
         InaccessiblePaths = lib.mkForce [
           "-/var/lib/github-runner/${serviceName}/.current-token"
-          "-${tokenFile}"
         ];
 
         # Run with the runner's DynamicUser before the upstream configure hooks.
