@@ -137,7 +137,7 @@ let
         # start, however, that file is created by ExecStartPre, after systemd has
         # already prepared the mount namespace. Prefix '-' keeps it inaccessible
         # when present while allowing the initial namespace setup when absent.
-        # Keep the configured PAT inaccessible as well.
+        # The configure pre-start hook must be able to read tokenFile to request a registration token.
         InaccessiblePaths = lib.mkForce [
           "-/var/lib/github-runner/${serviceName}/.current-token"
         ];
