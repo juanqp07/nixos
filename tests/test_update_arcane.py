@@ -99,7 +99,7 @@ class ArcaneImageTests(unittest.TestCase):
     def test_updates_release_marker(self) -> None:
         marked_sample = SAMPLE.replace(
             "      image = ",
-            "      # Stable release represented by this digest: v3.1.1\\n      image = ",
+            "      # Stable release represented by this digest: v3.1.1\n      image = ",
         )
         updated = update_arcane.replace_release_marker(marked_sample, "v3.2.0")
         self.assertIn("# Stable release represented by this digest: v3.2.0", updated)
