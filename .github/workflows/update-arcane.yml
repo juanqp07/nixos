@@ -1,0 +1,161 @@
+name: Update Arcane Manager
+
+on:
+  schedule:
+    - cron: "37 9 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+concurrency:
+  group: update-arcane-manager
+  cancel-in-progress: false
+
+jobs:
+  update:
+    name: Check stable Arcane Manager release
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Prepare Arcane update branch
+        id: branch
+        run: |
+          set -Eeuo pipefail
+          branch="automation/arcane-manager-updates"
+          remote_sha="$(git ls-remote --heads origin "refs/heads/$branch" | awk 'NR == 1 { print $1 }')"
+
+          git fetch origin main
+          git switch --create "$branch" origin/main
+
+          {
+            echo "branch=$branch"
+            echo "remote_sha=$remote_sha"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Check stable release and resolve GHCR digest
+        id: update
+        run: python3 scripts/update-arcane-release.py
+
+      - name: Detect Arcane Manager changes
+        id: changes
+        run: |
+          set -Eeuo pipefail
+          git add -- modules/atlas/arcane.nix
+          git diff --cached --check
+
+          if git diff --cached --quiet; then
+            echo "has_changes=false" >> "$GITHUB_OUTPUT"
+            echo "Arcane Manager is already at the latest compatible release and digest."
+          else
+            echo "has_changes=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Commit and publish update branch
+        if: steps.changes.outputs.has_changes == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ steps.branch.outputs.branch }}
+          REMOTE_SHA: ${{ steps.branch.outputs.remote_sha }}
+          CURRENT_VERSION: ${{ steps.update.outputs.current_version }}
+          TARGET_VERSION: ${{ steps.update.outputs.target_version }}
+        run: |
+          set -Eeuo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore(atlas): update Arcane Manager to $TARGET_VERSION"
+
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 --wrap=0)"
+          if [[ -n "$REMOTE_SHA" ]]; then
+            git -c http.extraheader="AUTHORIZATION: basic $auth" push \
+              --force-with-lease="refs/heads/$BRANCH:$REMOTE_SHA" \
+              origin "HEAD:refs/heads/$BRANCH"
+          else
+            git -c http.extraheader="AUTHORIZATION: basic $auth" push \
+              origin "HEAD:refs/heads/$BRANCH"
+          fi
+
+      - name: Create or update Arcane pull request
+        if: steps.changes.outputs.has_changes == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ steps.branch.outputs.branch }}
+          CURRENT_VERSION: ${{ steps.update.outputs.current_version }}
+          TARGET_VERSION: ${{ steps.update.outputs.target_version }}
+        run: |
+          set -Eeuo pipefail
+          title="chore(atlas): update Arcane Manager to $TARGET_VERSION"
+          body="This PR updates the pinned stable Arcane Manager image in Atlas from **$CURRENT_VERSION** to **$TARGET_VERSION**.
+
+          The updater reads published stable GitHub releases and resolves the matching immutable GHCR digest. It refuses to cross a major-version boundary.
+
+          No deployment is performed. After review and merge, Atlas still requires git pull --ff-only, nix-maintain, a successful Arcane backup, and the planned reboot to activate the new image. Pico's Agent is deliberately not changed until Atlas is confirmed to be running the new Manager version."
+
+          find_open_pr() {
+            gh api --method GET "repos/$GITHUB_REPOSITORY/pulls" \
+              -f state=open \
+              -f base=main \
+              -f head="$GITHUB_REPOSITORY_OWNER:$BRANCH" \
+              -F per_page=100 \
+              --jq '.[0].number // empty'
+          }
+
+          existing_pr="$(find_open_pr)"
+          if [[ -n "$existing_pr" ]]; then
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/pulls/$existing_pr" \
+              -f title="$title" -f body="$body" >/dev/null
+            echo "Updated existing Arcane PR #$existing_pr."
+          else
+            if ! created_pr="$(gh api --method POST "repos/$GITHUB_REPOSITORY/pulls" \
+              -f title="$title" \
+              -f head="$BRANCH" \
+              -f base=main \
+              -f body="$body" \
+              --jq '.number')"; then
+              echo "::error::Could not create the Arcane Manager pull request."
+              exit 1
+            fi
+            existing_pr="$created_pr"
+            echo "Created Arcane PR #$existing_pr."
+          fi
+
+      - name: Close obsolete Arcane pull request
+        if: steps.changes.outputs.has_changes == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ steps.branch.outputs.branch }}
+        run: |
+          set -Eeuo pipefail
+          existing_pr="$(gh api --method GET "repos/$GITHUB_REPOSITORY/pulls" \
+            -f state=open \
+            -f base=main \
+            -f head="$GITHUB_REPOSITORY_OWNER:$BRANCH" \
+            -F per_page=100 \
+            --jq '.[0].number // empty')"
+
+          if [[ -n "$existing_pr" ]]; then
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/pulls/$existing_pr" \
+              -f state=closed \
+              -f body="Closed automatically because the stable Arcane Manager image in main is already current." \
+              >/dev/null
+            echo "Closed obsolete Arcane PR #$existing_pr."
+          else
+            echo "No obsolete Arcane PR needs closing."
+          fi
+
+      # Pushes made with GITHUB_TOKEN do not trigger pull_request workflows.
+      # Dispatch validation explicitly against the exact automation branch.
+      - name: Run the full NixOS validation workflow
+        if: steps.changes.outputs.has_changes == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ steps.branch.outputs.branch }}
+        run: gh workflow run nixos-check.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"
