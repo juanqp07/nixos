@@ -26,6 +26,11 @@ VERSION_PATTERN = re.compile(r"^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]
 DIGEST_PATTERN = re.compile(r"^sha256:[0-9a-f]{64}$")
 MANAGER_API_URL_PATTERN = re.compile(r'ARCANE_APP_URL\s*=\s*"(https?://[^"]+)"\s*;')
 MANAGER_API_TIMEOUT = 10
+RELEASE_MARKER_PATTERN = re.compile(
+    r"^(?P<prefix>[ \t]*# Stable release represented by this digest:[ \t]*)"
+    r"(?P<version>v[0-9]+\.[0-9]+\.[0-9]+)(?P<suffix>[ \t]*)$",
+    re.MULTILINE,
+)
 IMAGE_PATTERN = re.compile(
     r'^(?P<prefix>[ \t]*image[ \t]*=[ \t]*")'
     r"ghcr\.io/getarcaneapp/manager:(?P<tag>[A-Za-z0-9._-]+)@"
@@ -66,6 +71,19 @@ def read_arcane_image(content: str) -> tuple[str, str]:
         )
     match = matches[0]
     return match.group("tag"), match.group("digest")
+
+
+def replace_release_marker(content: str, tag: str) -> str:
+    """Update the stable release metadata associated with the pinned digest."""
+    parse_version(tag)
+    matches = list(RELEASE_MARKER_PATTERN.finditer(content))
+    if len(matches) != 1:
+        raise UpdateError(
+            f"Expected exactly one Arcane release marker; found {len(matches)}."
+        )
+    match = matches[0]
+    replacement = f"{match.group('prefix')}{tag}{match.group('suffix')}"
+    return content[: match.start()] + replacement + content[match.end() :]
 
 
 def replace_arcane_image(content: str, tag: str, digest: str) -> str:
@@ -375,6 +393,7 @@ def main(argv: list[str] | None = None) -> int:
             "latest",
             latest_digest,
         )
+        updated_content = replace_release_marker(updated_content, latest_tag)
         if updated_content == original_content:
             print(
                 f"Arcane already pins stable release {latest_tag} through "
