@@ -28,7 +28,10 @@ ACCEPT_MANIFESTS = (
     "application/vnd.docker.distribution.manifest.v2+json"
 )
 USER_AGENT = "juanqp07-nixos-container-digest-updater/1.0"
-MANUALLY_MANAGED_REPOSITORIES = {\n    "ghcr.io/getarcaneapp/manager",\n    "ghcr.io/getarcaneapp/agent",\n}
+MANUALLY_MANAGED_REPOSITORIES = {
+    "ghcr.io/getarcaneapp/manager",
+    "ghcr.io/getarcaneapp/agent",
+}
 
 
 def parse_image_reference(reference: str) -> tuple[str, str, str | None]:
