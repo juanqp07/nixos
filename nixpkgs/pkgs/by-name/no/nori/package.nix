@@ -10,11 +10,11 @@ let
   assets = {
     "x86_64-linux" = {
       arch = "x86_64";
-      hash = "sha256-+0+XVbKhDFljv0f6juW9ypWLEH/xXjBXjqObGSj1Qjc=";
+      hash = "sha256-xD0Z2KnMAqWWlz77xw9biSXoLb9WbIUywgXHM9Q3J0w=";
     };
     "aarch64-linux" = {
       arch = "aarch64";
-      hash = "sha256-SjmYuzvXwov6CZVw+Mtytr3rQYbGycU13fNnHSwSl44=";
+      hash = "sha256-TUVVtUsWUtiH4zizaZfvuWqE0XV8OJxxptFTaIbBZ8A=";
     };
   };
 
@@ -24,7 +24,7 @@ let
 in
 appimageTools.wrapType2 (finalAttrs: {
   pname = "nori";
-  version = "1.1.1";
+  version = "1.2.1";
 
   src = fetchurl {
     url = "https://github.com/norifm/nori/releases/download/v${finalAttrs.version}/nori-desktop-${finalAttrs.version}-linux-${asset.arch}.AppImage";
