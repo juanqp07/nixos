@@ -28,7 +28,10 @@ ACCEPT_MANIFESTS = (
     "application/vnd.docker.distribution.manifest.v2+json"
 )
 USER_AGENT = "juanqp07-nixos-container-digest-updater/1.0"
-MANUALLY_MANAGED_REPOSITORIES = {"ghcr.io/getarcaneapp/manager"}
+MANUALLY_MANAGED_REPOSITORIES = {
+    "ghcr.io/getarcaneapp/manager",
+    "ghcr.io/getarcaneapp/agent",
+}
 
 
 def parse_image_reference(reference: str) -> tuple[str, str, str | None]:
@@ -151,7 +154,7 @@ def main() -> None:
     skipped_managed = False
     for path in IMAGE_FILES:
         content = path.read_text(encoding="utf-8")
-        if "ghcr.io/getarcaneapp/manager:" in content:
+        if any(f"{repository}:" in content for repository in MANUALLY_MANAGED_REPOSITORIES):
             skipped_managed = True
         updated, changes = update_image_references(content)
         if updated != content:
@@ -163,7 +166,7 @@ def main() -> None:
 
     if skipped_managed:
         print(
-            "Arcane Manager digest is managed separately by .github/workflows/update-arcane.yml (same-major guard)."
+            "Arcane Manager and Agent digests are managed together by .github/workflows/update-arcane.yml (same-major guard)."
         )
     if total_changes == 0:
         print("All automatically managed OCI image digests are already current.")
