@@ -154,7 +154,9 @@ def main() -> None:
     skipped_managed = False
     for path in IMAGE_FILES:
         content = path.read_text(encoding="utf-8")
-        if any(f"{repository}:" in content for repository in MANUALLY_MANAGED_REPOSITORIES):
+        if any(
+            f"{repository}:" in content for repository in MANUALLY_MANAGED_REPOSITORIES
+        ):
             skipped_managed = True
         updated, changes = update_image_references(content)
         if updated != content:
