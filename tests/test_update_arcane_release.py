@@ -79,9 +79,7 @@ class ArcaneVersionTests(unittest.TestCase):
 class ArcaneManagerTests(unittest.TestCase):
     def test_reads_version_marker_and_manager_digest(self) -> None:
         self.assertEqual(update_arcane.read_release_marker(MANAGER_SAMPLE), "v3.1.1")
-        self.assertEqual(
-            update_arcane.read_manager_digest(MANAGER_SAMPLE), OLD_DIGEST
-        )
+        self.assertEqual(update_arcane.read_manager_digest(MANAGER_SAMPLE), OLD_DIGEST)
 
     def test_updates_version_marker(self) -> None:
         updated = update_arcane.replace_release_marker(MANAGER_SAMPLE, "v3.2.0")
@@ -117,9 +115,7 @@ class ArcaneAgentTests(unittest.TestCase):
         )
 
     def test_updates_agent_tag_and_digest_together(self) -> None:
-        updated = update_arcane.replace_agent_image(
-            AGENT_SAMPLE, "v3.2.0", NEW_DIGEST
-        )
+        updated = update_arcane.replace_agent_image(AGENT_SAMPLE, "v3.2.0", NEW_DIGEST)
         self.assertIn(
             f"ghcr.io/getarcaneapp/agent:v3.2.0@{NEW_DIGEST}",
             updated,
