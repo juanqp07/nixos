@@ -78,7 +78,9 @@ def replace_release_marker(content: str, tag: str) -> str:
     parse_version(tag)
     matches = list(RELEASE_MARKER_PATTERN.finditer(content))
     if len(matches) != 1:
-        raise UpdateError(f"Expected exactly one Arcane release marker; found {len(matches)}.")
+        raise UpdateError(
+            f"Expected exactly one Arcane release marker; found {len(matches)}."
+        )
     match = matches[0]
     replacement = f"{match.group('prefix')}{tag}{match.group('suffix')}"
     return content[: match.start()] + replacement + content[match.end() :]
