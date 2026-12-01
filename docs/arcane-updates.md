@@ -27,94 +27,101 @@ para builds de previsualización:
 
 ## Flujo de actualización
 
-### 1. Actualizar el Manager mediante GitHub Actions
+### 1. Actualizar Manager y Agent mediante GitHub Actions
 
-El workflow .github/workflows/update-arcane.yml comprueba cada día las releases
+El workflow `.github/workflows/update-arcane.yml` comprueba cada día las releases
 estables oficiales de Arcane y también admite ejecución manual desde GitHub
 Actions. No necesita acceder a Atlas ni a la red privada.
 
-La versión estable que corresponde al digest se registra en el comentario
-"Stable release represented by this digest" de modules/atlas/arcane.nix.
-El workflow compara esa versión con las releases publicadas, selecciona la
-más reciente de la misma versión principal y resuelve su digest inmutable en
-GHCR. Las migraciones mayores se detienen para revisión manual.
+La versión estable que corresponde al digest del Manager se registra en el
+comentario `Stable release represented by this digest` de
+`modules/atlas/arcane.nix`. El workflow comprueba que Manager y Agent ya
+declaran la misma versión, selecciona la release estable más reciente de esa
+misma versión principal y resuelve **ambos digests** en GHCR:
 
-Cuando detecta cambios, crea o actualiza una única PR en
-automation/arcane-manager-updates y lanza nixos-check.yml contra esa rama.
-No fusiona la PR ni despliega nada. El flujo normal deja de depender de
-ejecutar scripts/update-arcane.py desde Elytra.
+- Manager: `ghcr.io/getarcaneapp/manager:latest@sha256:...`.
+- Agent: `ghcr.io/getarcaneapp/agent:vX.Y.Z@sha256:...`.
 
-### 2. Aplicar el Manager en Atlas
+El workflow resuelve y valida los dos manifiestos antes de modificar cualquier
+archivo. Si el tag del Agent no existe, un digest no es válido o las versiones
+declaradas ya estaban desalineadas, la ejecución falla sin abrir una PR parcial.
+Las migraciones entre versiones principales se detienen para revisión manual.
 
-Después de revisar y fusionar la PR, en Atlas descarga los cambios de GitHub
-y ejecuta el mantenimiento habitual:
+Cuando detecta cambios, crea o actualiza una única PR que modifica
+`modules/atlas/arcane.nix` y `hosts/zimablade/configuration.nix`. Después
+lanza `nixos-check.yml` contra la rama de actualización. No fusiona la PR ni
+despliega nada.
+
+El actualizador OCI genérico excluye tanto Manager como Agent: sus referencias
+solo se modifican juntas mediante este workflow.
+
+### 2. Aplicar los dos cambios en Atlas y Pico
+
+Después de revisar y fusionar la PR, actualiza ambos servidores desde sus
+checkouts de GitHub:
+
+En Atlas:
 
 ```bash
 git pull --ff-only
 nix-maintain
 ```
 
-Antes de aplicar una generación, el mantenimiento compara el digest declarado
-con el de la imagen del contenedor en ejecución. Si cambia, ejecuta
-scripts/backup-arcane.sh y exige que la copia termine correctamente antes
-de preparar/aplicar la generación NixOS. La copia incluye PostgreSQL, el volumen
-arcane-data, los proyectos, los archivos de entorno y la declaración Nix.
+En Pico:
 
-Con system.autoUpgrade.operation = "boot", la nueva imagen queda preparada
-para el siguiente arranque. Reinicia Atlas cuando puedas asumir el corte y
-comprueba la versión real:
+```bash
+git pull --ff-only
+nix-maintain
+```
+
+Cada servidor construye su nueva generación con `operation = "boot"`. Antes
+de aplicar una generación cuyo digest de Arcane cambia, ejecuta su copia de
+seguridad correspondiente y cancela el mantenimiento si el backup falla:
+
+- Atlas: `scripts/backup-arcane.sh`, con PostgreSQL, volumen `arcane-data`,
+  proyectos y archivos de entorno.
+- Pico: `scripts/backup-arcane-agent.sh`, con volumen `arcane-agent-data`,
+  `agent.env` y la imagen anterior.
+
+Cuando los dos mantenimientos hayan preparado sus generaciones, activa primero
+Atlas:
+
+```bash
+sudo reboot
+```
+
+Comprueba que el Manager ya ejecuta la versión objetivo:
 
 ```bash
 curl -fsS http://192.168.1.143:3552/api/app/version
 ```
 
-No sincronices el Agent contra una versión del Manager que solo esté preparada
-para arrancar: espera a que Atlas esté ejecutando la nueva versión.
-
-### 3. Sincronizar el Agent de Pico
-
-Cuando Atlas ya esté ejecutando la nueva versión, desde el checkout principal
-que puede alcanzar la API privada de Atlas:
+A continuación reinicia Pico para que el Agent arranque con la misma versión
+que el Manager:
 
 ```bash
-python3 scripts/update-arcane-agent.py
-git diff -- hosts/zimablade/configuration.nix
+sudo reboot
 ```
 
-El script consulta la versión real del Manager en Atlas y actualiza la imagen
-del Agent a esa versión, con su digest correspondiente. Rechaza downgrades y
-migraciones automáticas entre versiones principales.
-
-Revisa el diff y haz commit/push desde el equipo principal. Después, en Pico:
-
-```bash
-git pull --ff-only
-nix-maintain
-```
-
-Antes de aplicar un cambio de digest, el mantenimiento ejecuta
-scripts/backup-arcane-agent.sh. La copia incluye el volumen
-arcane-agent-data, el token privado agent.env, la declaración Nix y la
-imagen que estaba ejecutándose.
-
-Pico también usa la estrategia boot: reinicia el equipo cuando puedas asumir
-el corte y comprueba en Arcane que el Agent vuelve a estar conectado.
+Las dos imágenes y versiones se publican en una única PR y se preparan en la
+misma ventana de mantenimiento. El orden de arranque Atlas → Pico es
+intencionado: evita que el Agent nuevo intente conectarse a un Manager que aún
+no se ha actualizado. No se reinician los equipos automáticamente.
 
 ## Comportamiento del mantenimiento
 
-nix-maintain y nix-maintain update no actualizan ni escriben las referencias
+`nix-maintain` y `nix-maintain update` no actualizan ni escriben las referencias
 de Arcane en Atlas o Pico. Solo aplican el estado que ya existe en GitHub.
 
-Las copias de seguridad se crean en el servidor correspondiente, justo antes
-de activar una generación cuyo digest de Arcane cambia. Si la copia falla,
-la generación no se aplica. No se crean copias adicionales cuando el digest
-del contenedor ya coincide con el de la configuración declarada.
+Las copias de seguridad se crean en cada servidor justo antes de activar una
+generación cuyo digest de Arcane cambia. Si una copia falla, la generación de
+ese servidor no se aplica. No se crean copias adicionales cuando el digest del
+contenedor ya coincide con el de la configuración declarada.
 
-No ejecutes los scripts update-arcane.py ni
-update-arcane-agent.py en Atlas o Pico: son editores de la copia de trabajo
-central. El Manager se actualiza mediante la PR de GitHub Actions; el Agent se
-sincroniza desde el equipo principal solo después de comprobar la versión real
-que ejecuta Atlas.
+No ejecutes los scripts `update-arcane.py` ni
+`update-arcane-agent.py` en Atlas o Pico: son utilidades manuales del checkout
+central. El flujo normal actualiza Manager y Agent juntos mediante GitHub
+Actions y una única PR.
 
 ## Ubicación y contenido de las copias
 
