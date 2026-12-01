@@ -110,7 +110,7 @@ class ImageUpdateTests(unittest.TestCase):
 
     def test_arcane_agent_digest_is_reserved_for_coordinated_updater(self) -> None:
         digest = "sha256:" + "a" * 64
-        source = f'    image = "ghcr.io/getarcaneapp/agent:v3.1.1@{digest}";\\n'
+        source = f'    image = "ghcr.io/getarcaneapp/agent:v3.1.1@{digest}";\n'
 
         updated, changes = update_docker_digests.update_image_references(
             source,
