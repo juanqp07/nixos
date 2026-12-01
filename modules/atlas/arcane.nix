@@ -90,6 +90,7 @@
         arcane = {
           # Canal estable oficial; Arcane publica las builds preliminares en :next.
           # El digest mantiene cada generación reproducible aunque el tag latest avance.
+          # Stable release represented by this digest: v3.1.1
           image = "ghcr.io/getarcaneapp/manager:latest@sha256:511a3f455fed51f601ff729931e12871ae1c8d098655686ec7ad6ee628897b1a";
           autoStart = true;
 
