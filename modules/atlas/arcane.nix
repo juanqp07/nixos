@@ -90,8 +90,8 @@
         arcane = {
           # Canal estable oficial; Arcane publica las builds preliminares en :next.
           # El digest mantiene cada generación reproducible aunque el tag latest avance.
-          # Stable release represented by this digest: v3.1.1
-          image = "ghcr.io/getarcaneapp/manager:latest@sha256:511a3f455fed51f601ff729931e12871ae1c8d098655686ec7ad6ee628897b1a";
+          # Stable release represented by this digest: v3.2.1
+          image = "ghcr.io/getarcaneapp/manager:latest@sha256:6901d20e2467685f152f649d0cccd3e6dd48ae1e44578b75139c4ac7920620f6";
           autoStart = true;
 
           # NixOS gestiona el ciclo de vida; desactivar el updater interno evita
