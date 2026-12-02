@@ -221,12 +221,8 @@
     "d /var/lib/dockge/stacks 0755 juan users -"
   ];
 
-  # --- 5. MANTENIMIENTO DEL SISTEMA ---
-  nix.gc = {
-    automatic = true;
-    dates = "weekly";
-    options = "--delete-older-than 7d";
-  };
+  # --- 5. ACTUALIZACIONES DEL SISTEMA ---
+  # Pico hereda la política común de recolección semanal con retención de 14 días.
 
   # Este path usa el checkout local y el flake.lock presente en él. El timer NO
   # ejecuta git pull ni sincroniza /home/juan/nixos con GitHub: esa sincronización

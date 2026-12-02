@@ -744,7 +744,13 @@ clean_generations() {
     return 0
   fi
 
-  run_step_show "Limpiando generaciones antiguas" sudo nix-collect-garbage "${GC_ARGS[@]}"
+  run_step_show "Limpiando generaciones antiguas del sistema" sudo nix-collect-garbage "${GC_ARGS[@]}"
+
+  # Los perfiles XDG del usuario (p. ej. ~/.local/state/nix/profiles) no
+  # siempre quedan cubiertos por la recogida ejecutada como root.
+  if ! run_step_show "Limpiando generaciones antiguas del usuario" nix-collect-garbage "${GC_ARGS[@]}"; then
+    warning "No se pudieron limpiar las generaciones del usuario; la limpieza del sistema sí se ha completado."
+  fi
 }
 
 build_and_show() {
@@ -827,31 +833,45 @@ apply_generation() {
 # mantenimiento NixOS. nix-flatpak (módulo NixOS) instala en system; las
 # instalaciones manuales del usuario viven en --user.
 update_flatpak_apps() {
-  local user_apps
+  local user_refs
 
   if ! command -v flatpak >/dev/null 2>&1; then
     term_skip "Flatpak no está instalado en este host."
     return 0
   fi
 
-  section "06" "ACTUALIZACIONES FLATPAK" "Actualizando aplicaciones y runtimes fuera de /nix/store"
+  section "06" "ACTUALIZACIONES FLATPAK" "Actualizando aplicaciones y runtimes del sistema y del usuario"
 
-  if ! run_step_show "Actualizando aplicaciones Flatpak del sistema" \
+  if ! run_step_show "Actualizando aplicaciones y runtimes Flatpak del sistema" \
     sudo flatpak update --system --assumeyes --noninteractive; then
     warning "No se pudieron actualizar los Flatpaks del sistema. El mantenimiento NixOS continúa."
   fi
 
-  if user_apps="$(flatpak list --user --app --columns=application 2>/dev/null)"; then
-    if [[ -n "${user_apps//[[:space:]]/}" ]]; then
-      if ! run_step_show "Actualizando aplicaciones Flatpak del usuario" \
+  # Consultar todas las referencias, no solo las aplicaciones: una instalación
+  # de usuario puede contener runtimes que también necesitan recibir updates.
+  if user_refs="$(flatpak list --user --columns=ref 2>/dev/null)"; then
+    if [[ -n "${user_refs//[[:space:]]/}" ]]; then
+      if ! run_step_show "Actualizando aplicaciones y runtimes Flatpak del usuario" \
         flatpak update --user --assumeyes --noninteractive; then
         warning "No se pudieron actualizar los Flatpaks del usuario. El mantenimiento NixOS continúa."
       fi
     else
-      term_skip "No hay aplicaciones Flatpak instaladas para el usuario."
+      term_skip "No hay referencias Flatpak instaladas para el usuario."
     fi
   else
     warning "No se pudo consultar la instalación Flatpak del usuario; se omite esa actualización."
+  fi
+
+  section "07" "LIMPIEZA FLATPAK" "Retirando runtimes y extensiones que ya no necesita ninguna aplicación"
+
+  if ! run_step_show "Eliminando runtimes Flatpak sin uso del sistema" \
+    sudo flatpak uninstall --system --unused --assumeyes --noninteractive; then
+    warning "No se pudieron retirar los runtimes sin uso del sistema."
+  fi
+
+  if ! run_step_show "Eliminando runtimes Flatpak sin uso del usuario" \
+    flatpak uninstall --user --unused --assumeyes --noninteractive; then
+    warning "No se pudieron retirar los runtimes sin uso del usuario."
   fi
 }
 
@@ -951,14 +971,8 @@ run_build_apply() {
   build_and_show
 
   if [[ "$include_clean" == "yes" ]]; then
-    section "04" "LIMPIEZA" "Aplicando la política de retención de generaciones"
-    if [[ "$automatic" == "yes" ]]; then
-      clean_generations yes
-    elif confirm "¿Limpiar las generaciones antiguas ahora?"; then
-      clean_generations yes
-    else
-      note "Limpieza omitida."
-    fi
+    section "04" "LIMPIEZA" "Aplicando automáticamente la política de retención de generaciones"
+    clean_generations yes
   fi
 
   if [[ "$automatic" == "yes" ]] || confirm "¿Aplicar la nueva configuración en $HOST?"; then
