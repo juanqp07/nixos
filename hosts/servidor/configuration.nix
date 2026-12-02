@@ -7,6 +7,7 @@
     ../../modules/atlas/arcane.nix
     ../../modules/atlas/docker-firewall.nix
     ../../modules/atlas/github-runners.nix
+    ../../modules/atlas/riven-ts.nix
   ];
 
   # GitHub Actions utiliza Node y JDK descargados como binarios glibc genéricos.
@@ -98,7 +99,7 @@
     checkReversePath = "loose";
     # NOTA: no se usa extraCommands con iptables manual (duplicaba allowed*Ports
     # y docker escribe sus propias reglas de todas formas). Si quieres restringir
-    # a LAN, filtra por interfaz con interfaces.wt0.allowed* en vez de global.
+    # a LAN, filtra por interfaz con interfaces.wt0.allowed*Ports en vez de global.
   };
 
   # --- AGENTE GPG ---
