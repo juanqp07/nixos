@@ -951,14 +951,8 @@ run_build_apply() {
   build_and_show
 
   if [[ "$include_clean" == "yes" ]]; then
-    section "04" "LIMPIEZA" "Aplicando la política de retención de generaciones"
-    if [[ "$automatic" == "yes" ]]; then
-      clean_generations yes
-    elif confirm "¿Limpiar las generaciones antiguas ahora?"; then
-      clean_generations yes
-    else
-      note "Limpieza omitida."
-    fi
+    section "04" "LIMPIEZA" "Aplicando automáticamente la política de retención de generaciones"
+    clean_generations yes
   fi
 
   if [[ "$automatic" == "yes" ]] || confirm "¿Aplicar la nueva configuración en $HOST?"; then
