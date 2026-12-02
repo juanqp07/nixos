@@ -158,7 +158,10 @@
 
   # El disco contiene datos persistentes de contenedores. Si no monta, no arranques
   # Docker: evitar que los bind mounts creen directorios vacíos en la raíz del sistema.
-  systemd.services.docker.unitConfig.RequiresMountsFor = "/mnt/datos";
+  systemd.services.docker.unitConfig.RequiresMountsFor = [
+    "/mnt/datos"
+    "/var/lib/containerd"
+  ];
 
   # --- HERRAMIENTAS DE SISTEMA / MONITORIZACIÓN ---
   environment.systemPackages = with pkgs; [
