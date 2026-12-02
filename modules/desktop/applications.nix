@@ -92,6 +92,7 @@
     opencode-desktop
     lmstudio
     android-tools
+    zed-editor
 
     # Contenedores y gestión de AppImage. appimage-run lo instala
     # programs.appimage (con las extraPkgs de cada host).
@@ -102,7 +103,16 @@
     # Hardware, monitorización y dispositivos.
     openrgb-with-all-plugins
     rpi-imager
+    procps # requisito de Homebrew en Linux (comando ps)
   ];
+
+  # Homebrew se instala manualmente fuera de Nix en su prefijo Linux estándar.
+  # Si está instalado, incorpora brew al PATH de Fish; si no, no altera el shell.
+  home-manager.users.juan.programs.fish.interactiveShellInit = lib.mkAfter ''
+    if test -x /home/linuxbrew/.linuxbrew/bin/brew
+      eval (/home/linuxbrew/.linuxbrew/bin/brew shellenv fish)
+    end
+  '';
 
   # ============================================================
   # FLATPAK
