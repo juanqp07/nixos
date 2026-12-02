@@ -203,6 +203,14 @@ jobs:
         run: |
           nix eval --show-trace --raw ".#nixosConfigurations.${{ matrix.host }}.config.system.build.toplevel.drvPath" >/dev/null
 
+      - name: Verify Nix garbage collection policy
+        if: matrix.host != 'palco'
+        run: |
+          gc_config=".#nixosConfigurations.${{ matrix.host }}.config.nix.gc"
+          test "$(nix eval --json "$gc_config.automatic")" = "true"
+          test "$(nix eval --raw "$gc_config.dates")" = "weekly"
+          test "$(nix eval --raw "$gc_config.options")" = "--delete-older-than 14d"
+
       - name: Verify Elytra resource policy
         if: matrix.host == 'elytra'
         run: |
