@@ -33,6 +33,11 @@
   fileSystems."/var/lib/containerd" = {
     device = "/mnt/datos/containerd";
     fsType = "none";
-    options = [ "bind" ];
+    # Keep boot available if the data disk is absent; docker.service explicitly
+    # requires this mount and will therefore remain stopped until it is ready.
+    options = [
+      "bind"
+      "nofail"
+    ];
   };
 }
