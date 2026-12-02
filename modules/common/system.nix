@@ -160,9 +160,9 @@
   nix.gc = {
     automatic = true;
     dates = "weekly";
-    # 30d en general para no perder rollback si un kernel latest rompe nvidia.
-    # pico (zimablade) lo fuerza a 7d por disco pequeño, palco lo desactiva.
-    options = lib.mkDefault "--delete-older-than 30d";
+    # 14d conserva margen para rollback sin acumular generaciones indefinidamente.
+    # Pico hereda esta política; Palco desactiva la recolección deliberadamente.
+    options = lib.mkDefault "--delete-older-than 14d";
   };
 
   # ============================================================
