@@ -208,7 +208,7 @@ jobs:
         run: |
           gc_config=".#nixosConfigurations.${{ matrix.host }}.config.nix.gc"
           test "$(nix eval --json "$gc_config.automatic")" = "true"
-          test "$(nix eval --raw "$gc_config.dates")" = "weekly"
+          test "$(nix eval --json "$gc_config.dates")" = '["weekly"]'
           test "$(nix eval --raw "$gc_config.options")" = "--delete-older-than 14d"
 
       - name: Verify Elytra resource policy
