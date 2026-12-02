@@ -17,7 +17,7 @@ let
     ];
     text = ''
       if (( EUID != 0 )); then
-        printf 'Ejecuta este comando con sudo: sudo riven-vfs-fix\\n' >&2
+        printf 'Ejecuta este comando con sudo: sudo riven-vfs-fix\n' >&2
         exit 1
       fi
 
@@ -62,13 +62,13 @@ let
       case "$propagation" in
         shared*) ;;
         *)
-          printf 'ERROR: propagación esperada shared; recibida: %s\\n' "$propagation" >&2
+          printf 'ERROR: propagación esperada shared; recibida: %s\n' "$propagation" >&2
           exit 1
           ;;
       esac
 
       echo "VFS recuperado correctamente."
-      printf 'Propagación: %s\\n' "$propagation"
+      printf 'Propagación: %s\n' "$propagation"
       echo "Ya puedes redesplegar el proyecto riven desde Arcane."
     '';
   };
