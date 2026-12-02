@@ -207,14 +207,18 @@ Los hosts `atlas` y `pico` tienen `system.autoUpgrade` activado con `operation =
 
 ## 🧹 Mantenimiento y Limpieza
 
-La recolección de basura de NixOS se ejecuta semanalmente en Elytra, Titan, Atlas y Pico, eliminando generaciones con más de 14 días. El comando `nix-maintain` también aplica esta limpieza automáticamente después de construir y validar la nueva generación; no necesita una confirmación aparte. La limpieza se omite si Pico o Atlas tienen una generación pendiente de reinicio.
+La recolección de basura de NixOS se ejecuta semanalmente en Elytra, Titan, Atlas y Pico, eliminando generaciones con más de 14 días. El comando `nix-maintain` agrupa el mantenimiento habitual:
 
-* **Limpieza manual con la misma política**:
-    `sudo nix-collect-garbage --delete-older-than 14d`
-* **Optimizar/deduplicar el almacenamiento compartido** (la configuración ya activa `auto-optimise-store` para las nuevas rutas):
-    `sudo nix-store --optimise`
+1. Conserva los inputs fijados en `flake.lock`, construye y valida la nueva generación y la aplica según la política del equipo.
+2. Elimina las generaciones NixOS antiguas del sistema y las generaciones XDG del perfil del usuario, conservando el periodo de 14 días.
+3. Actualiza Flatpak en las instalaciones del sistema y del usuario.
+4. Desinstala runtimes y extensiones Flatpak que ya no utiliza ninguna aplicación, tanto en el ámbito del sistema como en el del usuario. No utiliza `--delete-data`, por lo que conserva los datos de las aplicaciones en `~/.var/app`.
 
-No uses `nix-collect-garbage -d` como rutina: elimina generaciones anteriores sin respetar el periodo de retención y reduce las posibilidades de volver a una configuración previa. Palco conserva su exclusión explícita de la recolección automática.
+La limpieza Nix se omite si Atlas o Pico tienen una generación pendiente de reinicio. Los errores de limpieza/actualización Flatpak se notifican, pero no invalidan una generación NixOS correctamente aplicada. Palco conserva su exclusión explícita de la recolección automática.
+
+La deduplicación del Store ya está activada mediante `auto-optimise-store`: Nix enlaza incrementalmente los archivos idénticos al incorporar nuevas rutas. `sudo nix store optimise` queda como operación manual de mantenimiento profundo, no se repite en cada `nix-maintain` porque obliga a volver a recorrer todo el Store.
+
+No uses `nix-collect-garbage -d` como rutina: elimina generaciones anteriores sin respetar el periodo de retención y reduce las posibilidades de volver a una configuración previa.
 
 ---
 
