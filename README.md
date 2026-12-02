@@ -207,14 +207,14 @@ Los hosts `atlas` y `pico` tienen `system.autoUpgrade` activado con `operation =
 
 ## 🧹 Mantenimiento y Limpieza
 
-Para liberar espacio sin eliminar todas las generaciones anteriores:
+La recolección de basura de NixOS se ejecuta semanalmente en Elytra, Titan, Atlas y Pico, eliminando generaciones con más de 14 días. El comando `nix-maintain` también aplica esta limpieza automáticamente después de construir y validar la nueva generación; no necesita una confirmación aparte. La limpieza se omite si Pico o Atlas tienen una generación pendiente de reinicio.
 
-* **Eliminar generaciones antiguas de más de 30 días** (coincide con la política general de `modules/common/system.nix`):
-    `sudo nix-collect-garbage --delete-older-than 30d`
-* **Optimizar el almacenamiento compartido**:
+* **Limpieza manual con la misma política**:
+    `sudo nix-collect-garbage --delete-older-than 14d`
+* **Optimizar/deduplicar el almacenamiento compartido** (la configuración ya activa `auto-optimise-store` para las nuevas rutas):
     `sudo nix-store --optimise`
 
-Nota: `nix-collect-garbage -d` elimina todas las generaciones antiguas, no solo las que tienen más de siete días, y reduce las posibilidades de volver a una generación anterior. En `pico`, la recolección automática del sistema está configurada con un umbral de 7 días.
+No uses `nix-collect-garbage -d` como rutina: elimina generaciones anteriores sin respetar el periodo de retención y reduce las posibilidades de volver a una configuración previa. Palco conserva su exclusión explícita de la recolección automática.
 
 ---
 
