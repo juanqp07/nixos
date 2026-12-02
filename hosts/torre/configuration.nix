@@ -113,8 +113,6 @@
     # JDK 25: requerido por horizon-prepare y otras herramientas que fijan esta versión.
     temurin-bin-25
     headsetcontrol
-    # Launcher nativo de Epic Games (Preview), empaquetado en nixpkgs.
-    epic-games-launcher
     lunar-client
     clinfo
     vulkan-tools
