@@ -23,6 +23,13 @@
 
     nix-flatpak.url = "github:gmodena/nix-flatpak/?ref=latest";
 
+    # Kernel firmado y módulos firmados de Bazzite para EAC Linux v2 en Elytra.
+    # Se fija el commit revisado; eacnix comparte el nixpkgs principal del Flake.
+    eacnix = {
+      url = "github:samos667/eacnix/f9b97b448fa2e8cb806f3ba542bdb75addc94dcb";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     nixos-hardware.inputs.nixpkgs.follows = "nixpkgs";
   };
 
@@ -60,6 +67,8 @@
     {
       nixosConfigurations = {
         elytra = mkHost nixpkgs home-manager "portatil" "x86_64-linux" [
+          inputs.eacnix.nixosModules.default
+          ./modules/desktop/eac-linux-v2.nix
           ./modules/desktop/default.nix
           ./modules/common/development.nix
           nix-flatpak.nixosModules.nix-flatpak
@@ -90,10 +99,21 @@
       packages.x86_64-linux =
         let
           pkgs = nixpkgs.legacyPackages.x86_64-linux;
+          # Epic's Linux EAC service is proprietary; allow unfree only in the
+          # package output that exposes it, not in every package build.
+          pkgsUnfree = import nixpkgs {
+            system = "x86_64-linux";
+            config.allowUnfreePredicate =
+              pkg:
+              builtins.elem (pkgs.lib.getName pkg) [
+                "easyanticheat_eos"
+              ];
+          };
         in
         {
           nori = pkgs.callPackage ./packages/nori.nix { };
           nori-cli = pkgs.callPackage ./packages/nori-cli.nix { };
+          easyanticheat-eos = pkgsUnfree.callPackage ./packages/easyanticheat-eos.nix { };
         };
 
       formatter.x86_64-linux = nixpkgs.legacyPackages.x86_64-linux.nixfmt;

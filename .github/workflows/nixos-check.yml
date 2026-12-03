@@ -225,6 +225,41 @@ jobs:
           test "$(nix eval --raw '.#nixosConfigurations.elytra.config.home-manager.users.juan.qt.kde.settings.powerdevilrc.Battery.Performance.PowerProfile')" = "power-saver"
           test "$(nix eval --raw '.#nixosConfigurations.elytra.config.home-manager.users.juan.qt.kde.settings.powerdevilrc.LowBattery.Performance.PowerProfile')" = "power-saver"
 
+          # EAC Linux v2: the complete laptop uses the signed Bazzite kernel
+          # and Universal Blue's signed open NVIDIA modules. Keep these checks
+          # host-scoped so the other machines remain unchanged.
+          eac=".#nixosConfigurations.elytra.config.eacnix"
+          test "$(nix eval --json "$eac.enable")" = "true"
+          test "$(nix eval --raw "$eac.vendor")" = "bazzite"
+          test "$(nix eval --raw "$eac.mode")" = "system"
+          test "$(nix eval --json "$eac.nvidia.enable")" = "true"
+          test "$(nix eval --raw "$eac.nvidia.flavor")" = "open"
+          test "$(nix eval --raw "$eac.boot.label")" = "NixOS EAC"
+          test "$(nix eval --json "$eac.boot.addToBootOrder")" = "true"
+
+          kernel_release="$(nix eval --raw '.#nixosConfigurations.elytra.config.boot.kernelPackages.kernel.modDirVersion')"
+          grep -q 'ogc' <<< "$kernel_release"
+
+          kernel_params="$(nix eval --json '.#nixosConfigurations.elytra.config.boot.kernelParams')"
+          jq -e 'index("sysctl.kernel.kexec_load_disabled=1") != null' <<< "$kernel_params" >/dev/null
+          jq -e 'index("intel_iommu=on") != null' <<< "$kernel_params" >/dev/null
+          jq -e 'index("iommu.passthrough=0") != null' <<< "$kernel_params" >/dev/null
+
+          lsm="$(nix eval --json '.#nixosConfigurations.elytra.config.security.lsm')"
+          jq -e 'index("bpf") != null' <<< "$lsm" >/dev/null
+
+          test "$(nix eval --raw '.#nixosConfigurations.elytra.config.systemd.sockets.easyanticheat_eos.socketConfig.ListenSequentialPacket')" = "@easyanticheat_eos"
+
+          # eacnix permits vendor-signed out-of-tree modules (NVIDIA Open);
+          # fail only if the resulting system still reports unsigned modules.
+          warnings="$(nix eval --json '.#nixosConfigurations.elytra.config.warnings')"
+          jq -e 'all(.[]; (contains("unsigned kernel modules") | not))' <<< "$warnings" >/dev/null
+
+      - name: Build EAC Linux v2 service package
+        if: matrix.host == 'elytra'
+        run: |
+          nix build --no-link --show-trace ".#easyanticheat-eos"
+
       - name: Verify Titan background build priority
         if: matrix.host == 'titan'
         run: |
