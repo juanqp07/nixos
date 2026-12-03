@@ -260,6 +260,44 @@ jobs:
         run: |
           nix build --no-link --show-trace ".#easyanticheat-eos"
 
+      - name: Verify Titan EAC Fedora specialisation
+        if: matrix.host == 'titan'
+        run: |
+          set -Eeuo pipefail
+
+          eac=".#nixosConfigurations.titan.config.eacnix"
+          test "$(nix eval --json "$eac.enable")" = "true"
+          test "$(nix eval --raw "$eac.vendor")" = "fedora"
+          test "$(nix eval --raw "$eac.mode")" = "specialisation"
+          test "$(nix eval --json "$eac.nvidia.enable")" = "false"
+          test "$(nix eval --raw "$eac.boot.label")" = "NixOS EAC"
+          test "$(nix eval --json "$eac.boot.addToBootOrder")" = "true"
+
+          # Normal gaming boot keeps the current nixpkgs kernel and xpadneo.
+          normal_kernel="$(nix eval --raw '.#nixosConfigurations.titan.config.boot.kernelPackages.kernel.modDirVersion')"
+          latest_kernel="$(nix eval --raw '.#nixosConfigurations.titan.pkgs.linuxPackages_latest.kernel.modDirVersion')"
+          test "$normal_kernel" = "$latest_kernel"
+          test "$(nix eval --json '.#nixosConfigurations.titan.config.hardware.xpadneo.enable')" = "true"
+
+          # The EAC specialisation uses Fedora's signed kernel and contains
+          # the vendor-compliant boot parameters and the Epic socket service.
+          eac_kernel="$(nix eval --raw '.#nixosConfigurations.titan.config.specialisation.eac.configuration.boot.kernelPackages.kernel.modDirVersion')"
+          grep -q '7.2.11-300.fc45' <<< "$eac_kernel"
+
+          eac_params="$(nix eval --json '.#nixosConfigurations.titan.config.specialisation.eac.configuration.boot.kernelParams')"
+          jq -e 'index("lockdown=integrity") != null' <<< "$eac_params" >/dev/null
+          jq -e 'index("iommu.passthrough=0") != null' <<< "$eac_params" >/dev/null
+          jq -e 'index("sysctl.kernel.kexec_load_disabled=1") != null' <<< "$eac_params" >/dev/null
+
+          eac_lsm="$(nix eval --json '.#nixosConfigurations.titan.config.specialisation.eac.configuration.security.lsm')"
+          jq -e 'index("bpf") != null' <<< "$eac_lsm" >/dev/null
+          test "$(nix eval --raw '.#nixosConfigurations.titan.config.specialisation.eac.configuration.systemd.sockets.easyanticheat_eos.socketConfig.ListenSequentialPacket')" = "@easyanticheat_eos"
+
+          # xpadneo remains in the normal system, but eacnix excludes the
+          # locally built module from the specialisation's signed module tree.
+          eac_warnings="$(nix eval --json '.#nixosConfigurations.titan.config.specialisation.eac.configuration.warnings')"
+          jq -e 'any(.[]; contains("xpadneo") and contains("normal system still uses them"))' <<< "$eac_warnings" >/dev/null
+
       - name: Verify Titan background build priority
         if: matrix.host == 'titan'
         run: |
