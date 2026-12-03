@@ -267,6 +267,11 @@ jobs:
         run: |
           nix build --no-link --show-trace ".#easyanticheat-eos"
 
+      - name: Build native Epic Games Launcher package
+        if: matrix.host == 'elytra'
+        run: |
+          nix build --no-link --show-trace ".#epic-games-launcher"
+
       - name: Verify Titan background build priority
         if: matrix.host == 'titan'
         run: |
