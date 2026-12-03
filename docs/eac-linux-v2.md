@@ -83,11 +83,13 @@ journalctl -u easyanticheat_eos.service -b
 
 ## Epic Games Launcher nativo en Elytra
 
-Elytra instala Epic Games Launcher Preview 0.127.0 como paquete Nix local, construido a partir del .deb oficial descargado desde el CDN de Epic. El paquete adapta las bibliotecas al entorno NixOS y ejecuta el launcher dentro del runtime FHS de Steam, que aporta el entorno que necesita el script de GE-Proton descargado por Epic.
+Elytra instala `pkgs.epic-games-launcher`, el paquete mantenido en Nixpkgs. En el `flake.lock` actual, el paquete está fijado en la versión 0.122.0. No se mantiene una receta local duplicada.
+
+El paquete de Nixpkgs usa el .deb oficial de Epic, adapta sus bibliotecas al entorno NixOS y ejecuta el launcher dentro del runtime FHS multiarch de Steam, que proporciona el entorno que necesita el script GE-Proton descargado por Epic. También desactiva el auto-updater del launcher para que las actualizaciones las controle Nixpkgs.
 
 La instalación nativa evita el sandbox y el portal de documentos de Flatpak. El launcher y Proton pueden acceder a las rutas reales del usuario sin convertirlas en `/run/flatpak/doc/...`. No se modifica la configuración de EAC, el kernel Bazzite ni los módulos NVIDIA.
 
-Epic publica el .deb para Ubuntu/Debian y el AppImage para Fedora; NixOS no figura entre las distribuciones oficialmente soportadas. El paquete Nix consume el binario oficial, pero su adaptación para NixOS es comunitaria y debe validarse en el equipo.
+Epic publica el .deb para Ubuntu/Debian y el AppImage para Fedora; NixOS no figura entre las distribuciones oficialmente soportadas. El paquete de Nixpkgs adapta el binario oficial para NixOS, pero Fortnite debe validarse en el equipo. La versión 0.122.0 del pin actual es anterior a la 0.127.0 publicada por Epic; una actualización de nixpkgs podrá incorporar una versión más reciente cuando el paquete upstream se actualice.
 
 La migración no desinstala automáticamente el Flatpak ni elimina su directorio de datos o los juegos instalados. Como `services.flatpak.uninstallUnmanaged = false`, el Flatpak existente permanece disponible para rollback; Titan conserva además su entrada Flatpak declarativa. Tras validar el launcher nativo y localizar la biblioteca de Fortnite, se puede retirar el Flatpak manualmente.
 
