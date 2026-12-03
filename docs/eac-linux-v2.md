@@ -11,6 +11,8 @@ Se elige `eacnix.mode = "system"` deliberadamente:
 - La ruta de Bazzite suministra kernel, árbol de módulos y controlador NVIDIA como un conjunto firmado por las autoridades que contempla eacnix.
 - No se introduce una clave MOK propia. La única MOK añadida por esta solución es la de Universal Blue.
 
+El módulo de gaming compartido activa `hardware.xpadneo`, que añade un módulo externo compilado localmente y sin una firma aceptada. El kernel de EAC lo rechazaría bajo lockdown; por eso esta configuración lo desactiva solo en Elytra. Titan conserva xpadneo. Los mandos Bluetooth que dependan específicamente de ese controlador pueden perder funciones o dejar de funcionar; hay que probarlos con el controlador HID estándar antes de darlo por bueno.
+
 El compromiso es que **Elytra utiliza el kernel Bazzite OGC también para el uso normal**, no conserva `linuxPackages_latest` como kernel de diario. Titan y el resto de hosts no cambian.
 
 ## Versiones fijadas por eacnix
