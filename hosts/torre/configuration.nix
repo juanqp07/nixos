@@ -196,6 +196,16 @@
   # el kernel puede marcarse como alterado, como con cualquier modo overdrive).
   hardware.amdgpu.overdrive.enable = true;
 
+  # EAC Linux v2: Titan usa el kernel Fedora firmado solo en una especialización.
+  # El arranque diario conserva linuxPackages_latest y el stack AMDGPU actual.
+  # Fedora usa la cadena Microsoft -> shim -> GRUB -> kernel, sin MOK de terceros.
+  eacnix = {
+    enable = true;
+    vendor = "fedora";
+    mode = "specialisation";
+    boot.addToBootOrder = true;
+  };
+
   # GameMode necesita este grupo para autorizar cambios temporales de governor y split-lock.
   users.users.juan.extraGroups = [ "gamemode" ];
 
