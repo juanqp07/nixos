@@ -255,6 +255,13 @@ jobs:
           warnings="$(nix eval --json '.#nixosConfigurations.elytra.config.warnings')"
           jq -e 'all(.[]; (contains("unsigned kernel modules") | not))' <<< "$warnings" >/dev/null
 
+          # Epic Games Launcher is native on Elytra; Titan retains the old Flatpak.
+          test "$(nix eval --raw '.#packages.x86_64-linux.epic-games-launcher.version')" = "0.127.0"
+          elytra_flatpaks="$(nix eval --json '.#nixosConfigurations.elytra.config.services.flatpak.packages')"
+          jq -e '([.[] | select(. == "com.epicgames.launcher" or .appId == "com.epicgames.launcher")] | length) == 0' <<< "$elytra_flatpaks" >/dev/null
+          titan_flatpaks="$(nix eval --json '.#nixosConfigurations.titan.config.services.flatpak.packages')"
+          jq -e 'any(.[]; . == "com.epicgames.launcher" or .appId == "com.epicgames.launcher")' <<< "$titan_flatpaks" >/dev/null
+
       - name: Build EAC Linux v2 service package
         if: matrix.host == 'elytra'
         run: |
