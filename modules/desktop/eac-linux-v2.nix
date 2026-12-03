@@ -22,6 +22,11 @@ in
       "sysctl.kernel.kexec_load_disabled=1"
     ];
 
+    # The shared gaming module enables xpadneo, an out-of-tree module built
+    # locally without Universal Blue's accepted signature. Lockdown would
+    # refuse it, so disable it only on Elytra's EAC system (Titan is unchanged).
+    hardware.xpadneo.enable = lib.mkForce false;
+
     environment.systemPackages = [ easyanticheat ];
 
     # Epic's Linux v2 service listens on an abstract AF_UNIX sequential-packet
