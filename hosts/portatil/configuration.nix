@@ -344,5 +344,7 @@
       (pkgs.callPackage ../../packages/nori.nix { })
       # Cliente de terminal de Nori.
       (pkgs.callPackage ../../packages/nori-cli.nix { })
+      # Epic Games Launcher Preview nativo; GE-Proton usa el runtime FHS de Steam.
+      (pkgs.callPackage ../../packages/epic-games-launcher.nix { })
     ];
 }
