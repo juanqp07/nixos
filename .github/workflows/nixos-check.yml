@@ -249,7 +249,11 @@ jobs:
           jq -e 'index("bpf") != null' <<< "$lsm" >/dev/null
 
           test "$(nix eval --raw '.#nixosConfigurations.elytra.config.systemd.sockets.easyanticheat_eos.socketConfig.ListenSequentialPacket')" = "@easyanticheat_eos"
-          test "$(nix eval --json '.#nixosConfigurations.elytra.config.boot.extraModulePackages')" = "[]"
+
+          # eacnix permits vendor-signed out-of-tree modules (NVIDIA Open);
+          # fail only if the resulting system still reports unsigned modules.
+          warnings="$(nix eval --json '.#nixosConfigurations.elytra.config.warnings')"
+          jq -e 'all(.[]; (contains("unsigned kernel modules") | not))' <<< "$warnings" >/dev/null
 
       - name: Build EAC Linux v2 service package
         if: matrix.host == 'elytra'
