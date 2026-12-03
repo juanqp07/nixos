@@ -49,20 +49,22 @@ in
   # Keep the mode conditions as mkIf definitions. A plain Nix if here reads
   # config.eacnix.mode while the module graph is still being assembled and
   # causes infinite recursion on hosts that import this module.
-  config = lib.mkIf config.eacnix.enable (lib.mkMerge [
-    (lib.mkIf (config.eacnix.mode == "specialisation") {
+  config = lib.mkIf config.eacnix.enable (
+    lib.mkMerge [
+      (lib.mkIf (config.eacnix.mode == "specialisation") {
       # eacnix itself defines this specialisation with Fedora's signed kernel,
       # lockdown, IOMMU and BPF settings. NixOS merges both definitions.
       specialisation.eac.configuration = eacService;
     })
 
-    (lib.mkIf (config.eacnix.mode == "system") (
+      (lib.mkIf (config.eacnix.mode == "system") (
       # In system mode the vendor kernel is the everyday kernel as well.
       # Locally built xpadneo cannot load under lockdown, so disable it there.
       eacService
       // {
         hardware.xpadneo.enable = lib.mkForce false;
       }
-    ))
-  ]);
+      ))
+    ]
+  );
 }
