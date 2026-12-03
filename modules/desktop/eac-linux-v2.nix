@@ -9,8 +9,8 @@ let
   easyanticheat = pkgs.callPackage ../../packages/easyanticheat-eos.nix { };
 
   # Epic's Linux v2 service listens on an abstract AF_UNIX sequential-packet
-  # socket. Keep it inside the EAC specialisation when one is used, so the
-  # ordinary desktop boot does not expose or start the anti-cheat service.
+  # socket. Keep it inside the EAC specialisation on Titan, so the ordinary
+  # gaming boot neither starts the service nor exposes its socket.
   eacService = {
     boot.kernelParams = lib.mkAfter [
       "sysctl.kernel.kexec_load_disabled=1"
@@ -46,19 +46,23 @@ let
   };
 in
 {
-  config = lib.mkIf config.eacnix.enable (
-    if config.eacnix.mode == "specialisation" then
-      {
-        # eacnix itself defines this same specialisation with the vendor kernel,
-        # lockdown, IOMMU and BPF settings. Nix merges both module definitions.
-        specialisation.eac.configuration = eacService;
-      }
-    else
+  # Keep the mode conditions as mkIf definitions. A plain Nix if here reads
+  # config.eacnix.mode while the module graph is still being assembled and
+  # causes infinite recursion on hosts that import this module.
+  config = lib.mkIf config.eacnix.enable (lib.mkMerge [
+    (lib.mkIf (config.eacnix.mode == "specialisation") {
+      # eacnix itself defines this specialisation with Fedora's signed kernel,
+      # lockdown, IOMMU and BPF settings. NixOS merges both definitions.
+      specialisation.eac.configuration = eacService;
+    })
+
+    (lib.mkIf (config.eacnix.mode == "system") (
       # In system mode the vendor kernel is the everyday kernel as well.
       # Locally built xpadneo cannot load under lockdown, so disable it there.
       eacService
       // {
         hardware.xpadneo.enable = lib.mkForce false;
       }
-  );
+    ))
+  ]);
 }
