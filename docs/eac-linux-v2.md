@@ -81,21 +81,23 @@ systemctl status easyanticheat_eos.service
 journalctl -u easyanticheat_eos.service -b
 ```
 
-## Epic Games Launcher nativo en Elytra
+## Epic Games Launcher nativo en Elytra y Titan
 
-Elytra instala `pkgs.epic-games-launcher`, el paquete mantenido en Nixpkgs. En el `flake.lock` actual, el paquete está fijado en la versión 0.122.0. No se mantiene una receta local duplicada.
+Elytra y Titan instalan `pkgs.epic-games-launcher`, el paquete mantenido en Nixpkgs. Ambos usan el mismo input `nixpkgs` del Flake; el `flake.lock` actual fija la versión del launcher en **0.122.0**. No se mantiene una receta local ni se añade otro input al Flake.
 
-El paquete de Nixpkgs usa el .deb oficial de Epic, adapta sus bibliotecas al entorno NixOS y ejecuta el launcher dentro del runtime FHS multiarch de Steam, que proporciona el entorno que necesita el script GE-Proton descargado por Epic. También desactiva el auto-updater del launcher para que las actualizaciones las controle Nixpkgs.
+El paquete de Nixpkgs parte del `.deb` oficial de Epic, adapta sus bibliotecas al entorno NixOS y ejecuta el launcher dentro del runtime FHS multiarch de Steam. Ese runtime proporciona el entorno que necesita GE-Proton, que el launcher descarga por su cuenta. El paquete fija `EGL_DISABLE_SELF_UPDATE=1` para que las actualizaciones del launcher las controle Nixpkgs y configura Proton en modo WoW64 de 64 bits.
 
-La instalación nativa evita el sandbox y el portal de documentos de Flatpak. El launcher y Proton pueden acceder a las rutas reales del usuario sin convertirlas en `/run/flatpak/doc/...`. No se modifica la configuración de EAC, el kernel Bazzite ni los módulos NVIDIA.
+Esta instalación nativa evita el sandbox y el portal de documentos de Flatpak: el launcher y Proton usan rutas reales del usuario, no rutas exportadas como `/run/flatpak/doc/...`. Esto elimina esa fuente concreta de problemas de rutas, pero **no garantiza por sí solo que Fortnite arranque**; hay que validarlo en el hardware.
 
-Epic publica el .deb para Ubuntu/Debian y el AppImage para Fedora; NixOS no figura entre las distribuciones oficialmente soportadas. El paquete de Nixpkgs adapta el binario oficial para NixOS, pero Fortnite debe validarse en el equipo. La versión 0.122.0 del pin actual es anterior a la 0.127.0 publicada por Epic; una actualización de nixpkgs podrá incorporar una versión más reciente cuando el paquete upstream se actualice.
+Epic distribuye el launcher Linux Preview como binario oficial, pero su documentación solo declara soporte para Ubuntu/Debian mediante `.deb` y Fedora mediante AppImage; NixOS no figura entre las distribuciones probadas oficialmente. El paquete de Nixpkgs adapta ese binario para NixOS, pero no convierte NixOS en una plataforma oficialmente soportada por Epic.
 
-La migración no desinstala automáticamente el Flatpak ni elimina su directorio de datos o los juegos instalados. Como `services.flatpak.uninstallUnmanaged = false`, el Flatpak existente permanece disponible para rollback; Titan conserva además su entrada Flatpak declarativa. Tras validar el launcher nativo y localizar la biblioteca de Fortnite, se puede retirar el Flatpak manualmente.
+La declaración de Flatpak se retira de ambos hosts. Como `services.flatpak.uninstallUnmanaged = false`, esto no desinstala automáticamente `com.epicgames.launcher` ni borra sus datos o juegos: la instalación anterior queda como aplicación Flatpak no administrada hasta que se decida retirarla manualmente. Heroic continúa disponible como alternativa.
+
+Este cambio solo sustituye el método de instalación del launcher. No altera Secure Boot, eacnix, el kernel Bazzite, NVIDIA ni el servicio systemd de EAC. La configuración EAC sigue siendo específica de Elytra; instalar el launcher en Titan **no habilita por sí solo EAC Linux v2 en Titan**.
 
 ## Validación de juego
 
-Epic anunció el 2 de diciembre de 2026 la beta de Fortnite con EAC Linux v2. En Elytra, inicia Fortnite con el Epic Games Launcher nativo y GE-Proton. Heroic sigue instalado como alternativa. La confirmación de un usuario de eacnix en su issue #3 demuestra que la ruta y el servicio propuestos llegaron a iniciar una partida, pero no sustituye la validación en la RTX 5050 concreta de Elytra.
+Epic anunció el 2 de diciembre de 2026 la beta de Fortnite con EAC Linux v2. En Elytra, la validación debe hacerse con el Epic Games Launcher de Nixpkgs y GE-Proton; Heroic sigue instalado como alternativa. No se da por validado el juego hasta comprobar que se inicia y que activa el servicio EAC en la RTX 5050 concreta. El launcher instalado en Titan es independiente de la configuración EAC, que no forma parte de este cambio.
 
 Fuentes:
 - [Epic: EAC Linux v2 ya está en beta para Fortnite](https://onlineservices.epicgames.com/news/eac-linux-v2-brings-fortnite-to-linux-in-beta)
