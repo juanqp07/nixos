@@ -23,6 +23,13 @@
 
     nix-flatpak.url = "github:gmodena/nix-flatpak/?ref=latest";
 
+    # Kernel firmado y módulos firmados de Bazzite para EAC Linux v2 en Elytra.
+    # Se fija el commit revisado; eacnix comparte el nixpkgs principal del Flake.
+    eacnix = {
+      url = "github:samos667/eacnix/f9b97b448fa2e8cb806f3ba542bdb75addc94dcb";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     nixos-hardware.inputs.nixpkgs.follows = "nixpkgs";
   };
 
@@ -60,6 +67,8 @@
     {
       nixosConfigurations = {
         elytra = mkHost nixpkgs home-manager "portatil" "x86_64-linux" [
+          inputs.eacnix.nixosModules.default
+          ./modules/desktop/eac-linux-v2.nix
           ./modules/desktop/default.nix
           ./modules/common/development.nix
           nix-flatpak.nixosModules.nix-flatpak
