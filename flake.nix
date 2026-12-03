@@ -117,6 +117,7 @@
           nori = pkgs.callPackage ./packages/nori.nix { };
           nori-cli = pkgs.callPackage ./packages/nori-cli.nix { };
           easyanticheat-eos = pkgsUnfree.callPackage ./packages/easyanticheat-eos.nix { };
+          epic-games-launcher = pkgsUnfree.callPackage ./packages/epic-games-launcher.nix { };
         };
 
       formatter.x86_64-linux = nixpkgs.legacyPackages.x86_64-linux.nixfmt;
