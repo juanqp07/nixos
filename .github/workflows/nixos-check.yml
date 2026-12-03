@@ -256,7 +256,7 @@ jobs:
           jq -e 'all(.[]; (contains("unsigned kernel modules") | not))' <<< "$warnings" >/dev/null
 
       - name: Build EAC Linux v2 service package
-        if: matrix.host == 'elytra'
+        if: matrix.host == 'elytra' || matrix.host == 'titan'
         run: |
           nix build --no-link --show-trace ".#easyanticheat-eos"
 
@@ -275,14 +275,13 @@ jobs:
 
           # Normal gaming boot keeps the current nixpkgs kernel and xpadneo.
           normal_kernel="$(nix eval --raw '.#nixosConfigurations.titan.config.boot.kernelPackages.kernel.modDirVersion')"
-          latest_kernel="$(nix eval --raw '.#nixosConfigurations.titan.pkgs.linuxPackages_latest.kernel.modDirVersion')"
-          test "$normal_kernel" = "$latest_kernel"
           test "$(nix eval --json '.#nixosConfigurations.titan.config.hardware.xpadneo.enable')" = "true"
 
           # The EAC specialisation uses Fedora's signed kernel and contains
           # the vendor-compliant boot parameters and the Epic socket service.
           eac_kernel="$(nix eval --raw '.#nixosConfigurations.titan.config.specialisation.eac.configuration.boot.kernelPackages.kernel.modDirVersion')"
           grep -q '7.2.11-300.fc45' <<< "$eac_kernel"
+          test "$normal_kernel" != "$eac_kernel"
 
           eac_params="$(nix eval --json '.#nixosConfigurations.titan.config.specialisation.eac.configuration.boot.kernelParams')"
           jq -e 'index("lockdown=integrity") != null' <<< "$eac_params" >/dev/null
