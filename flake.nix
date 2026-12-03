@@ -103,6 +103,7 @@
         {
           nori = pkgs.callPackage ./packages/nori.nix { };
           nori-cli = pkgs.callPackage ./packages/nori-cli.nix { };
+          easyanticheat-eos = pkgs.callPackage ./packages/easyanticheat-eos.nix { };
         };
 
       formatter.x86_64-linux = nixpkgs.legacyPackages.x86_64-linux.nixfmt;
