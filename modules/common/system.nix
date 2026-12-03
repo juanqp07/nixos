@@ -174,6 +174,7 @@
     [
       # Git y red
       git
+      gh
       curl
       wget
       rsync
