@@ -81,6 +81,10 @@
   # config.hardware.enableRedistributableFirmware (activado aquí).
   hardware.enableRedistributableFirmware = true;
 
+  # El userspace NVIDIA que acompaña a los módulos Open firmados requiere
+  # aceptación explícita de la licencia de NVIDIA en nixpkgs.
+  nixpkgs.config.nvidia.acceptLicense = true;
+
   # eacnix.mode = "system" fija el kernel Bazzite OGC firmado en todo Elytra.
   # No declarar boot.kernelPackages aquí: eacnix selecciona el kernel y su árbol
   # de módulos firmado como una única unidad.
