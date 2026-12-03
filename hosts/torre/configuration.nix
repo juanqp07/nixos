@@ -10,6 +10,9 @@
   imports = [ ./hardware-configuration.nix ];
   networking.hostName = "titan";
 
+  # Titan conserva Epic Games Launcher en Flatpak; Elytra usa el paquete Nix nativo.
+  services.flatpak.packages = [ "com.epicgames.launcher" ];
+
   # La torre tiene más margen térmico y 32 GiB; permite paralelismo moderado sin saturar sus 12 hilos.
   nix.settings = {
     max-jobs = 6;
