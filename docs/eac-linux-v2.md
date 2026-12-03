@@ -1,4 +1,50 @@
-# Easy Anti-Cheat Linux v2 en Elytra
+# Easy Anti-Cheat Linux v2 en Elytra y Titan
+
+## Titan — Fedora firmado en una especialización (Ryzen 5 5600X + Radeon RX 6700 XT)
+
+Titan utiliza la ruta de Fedora de `eacnix`, no la de Bazzite:
+
+```nix
+eacnix = {
+  enable = true;
+  vendor = "fedora";
+  mode = "specialisation";
+  boot.addToBootOrder = true;
+};
+```
+
+Esto es intencionado para el hardware AMD:
+
+- Fedora aporta el kernel firmado y sus módulos AMDGPU integrados, además del shim y GRUB firmados. No hace falta sustituir el controlador AMD de NixOS por un módulo NVIDIA de terceros.
+- El pin actual de `eacnix` usa Fedora 45, kernel `7.2.11-300.fc45`, GRUB `2.12-81.fc45` y shim `16.1-7`.
+- El arranque normal de Titan conserva `pkgs.linuxPackages_latest`, `amd_pstate=active`, AMDGPU, Vulkan, OpenCL, LACT, overdrive y el scheduler compartido.
+- La especialización `eac` activa el kernel Fedora, lockdown, IOMMU sin passthrough, BPF LSM, kexec deshabilitado y el servicio oficial de Epic. Se entra mediante `sudo eac-reboot`; el siguiente reinicio vuelve al arranque normal.
+- No se habilita NVIDIA ni se necesita inscribir la MOK de Universal Blue. Mantén las claves UEFI de Microsoft/Fedora y no añadas claves MOK propias o de DKMS.
+- `xpadneo` permanece en el sistema normal. eacnix excluye su módulo local sin firma del árbol de módulos de la especialización; un mando que dependa de xpadneo puede tener menos funciones al arrancar en modo EAC.
+
+Antes de probar el juego, habilita AMD-Vi/IOMMU y TPM 2.0 en el firmware, activa Secure Boot con la política de verificación estricta y conserva las claves de Microsoft. Después de aplicar la generación:
+
+```bash
+sudo eac-reboot
+sudo eacnix-check
+```
+
+Comprueba que todos los requisitos indiquen `pass`; no ignores un resultado `warn`, `fail` o `unknown`. La prueba de eacnix en una Radeon RX 7900 sobre una placa MSI X870 registró una advertencia de dominio IOMMU en passthrough. No demuestra que vaya a ocurrir en la RX 6700 XT, pero hace imprescindible comprobar `eacnix-check` en Titan; la CI no puede validar el estado IOMMU real ni el TPM de este PC.
+
+## Elytra — Bazzite firmado como sistema normal (RTX 5050)
+
+Elytra utiliza la ruta de arranque de `eacnix` con el kernel firmado de Bazzite y los módulos NVIDIA Open firmados por Universal Blue.
+
+Se elige `eacnix.mode = "system"` deliberadamente:
+
+- La RTX 5050 necesita un módulo NVIDIA compatible y firmado. El controlador habitual de NixOS se compila localmente y no está firmado por una autoridad que EAC reconozca.
+- Lanzaboote firma la cadena EFI/UKI, pero no convierte por sí solo todos los módulos externos de NixOS en módulos NVIDIA firmados y confiables.
+- La ruta de Bazzite suministra kernel, árbol de módulos y controlador NVIDIA como un conjunto firmado por las autoridades que contempla eacnix.
+- No se introduce una clave MOK propia. La única MOK añadida por esta solución es la de Universal Blue.
+
+El módulo de gaming compartido activa `hardware.xpadneo`, que añade un módulo externo compilado localmente y sin una firma aceptada. El kernel de EAC lo rechazaría bajo lockdown; por eso esta configuración lo desactiva solo en Elytra. Titan conserva xpadneo. Los mandos Bluetooth que dependan específicamente de ese controlador pueden perder funciones o dejar de funcionar; hay que probarlos con el controlador HID estándar antes de darlo por bueno.
+
+El compromiso es que **Elytra utiliza el kernel Bazzite OGC también para el uso normal**, no conserva `linuxPackages_latest` como kernel de diario. Titan y el resto de hosts no cambian.
 
 ## Diseño
 

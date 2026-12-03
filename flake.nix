@@ -75,6 +75,8 @@
         ];
 
         titan = mkHost nixpkgs home-manager "torre" "x86_64-linux" [
+          inputs.eacnix.nixosModules.default
+          ./modules/desktop/eac-linux-v2.nix
           ./modules/desktop/default.nix
           ./modules/common/development.nix
           ./modules/titan-interactive.nix
