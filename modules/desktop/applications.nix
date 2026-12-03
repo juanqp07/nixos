@@ -146,8 +146,6 @@
       "io.github.dvlv.boxbuddyrs"
       "net.waterfox.waterfox"
       "io.github.totoshko88.RustConn"
-      # Epic Games Launcher Preview; usa el remoto Flathub compartido por Titan y Elytra.
-      "com.epicgames.launcher"
 
       # Cliente nativo oficial de NVIDIA GeForce NOW para Linux.
       {
