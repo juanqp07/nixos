@@ -81,9 +81,19 @@ systemctl status easyanticheat_eos.service
 journalctl -u easyanticheat_eos.service -b
 ```
 
+## Epic Games Launcher nativo en Elytra
+
+Elytra instala Epic Games Launcher Preview 0.127.0 como paquete Nix local, construido a partir del .deb oficial descargado desde el CDN de Epic. El paquete adapta las bibliotecas al entorno NixOS y ejecuta el launcher dentro del runtime FHS de Steam, que aporta el entorno que necesita el script de GE-Proton descargado por Epic.
+
+La instalación nativa evita el sandbox y el portal de documentos de Flatpak. El launcher y Proton pueden acceder a las rutas reales del usuario sin convertirlas en `/run/flatpak/doc/...`. No se modifica la configuración de EAC, el kernel Bazzite ni los módulos NVIDIA.
+
+Epic publica el .deb para Ubuntu/Debian y el AppImage para Fedora; NixOS no figura entre las distribuciones oficialmente soportadas. El paquete Nix consume el binario oficial, pero su adaptación para NixOS es comunitaria y debe validarse en el equipo.
+
+La migración no desinstala automáticamente el Flatpak ni elimina su directorio de datos o los juegos instalados. Como `services.flatpak.uninstallUnmanaged = false`, el Flatpak existente permanece disponible para rollback; Titan conserva además su entrada Flatpak declarativa. Tras validar el launcher nativo y localizar la biblioteca de Fortnite, se puede retirar el Flatpak manualmente.
+
 ## Validación de juego
 
-Epic anunció el 2 de diciembre de 2026 la beta de Fortnite con EAC Linux v2. Inicia Fortnite mediante Heroic o Epic Games Launcher con Proton. La confirmación de un usuario de eacnix en su issue #3 demuestra que la ruta y el servicio propuestos llegaron a iniciar una partida, pero no sustituye la validación en la RTX 5050 concreta de Elytra.
+Epic anunció el 2 de diciembre de 2026 la beta de Fortnite con EAC Linux v2. En Elytra, inicia Fortnite con el Epic Games Launcher nativo y GE-Proton. Heroic sigue instalado como alternativa. La confirmación de un usuario de eacnix en su issue #3 demuestra que la ruta y el servicio propuestos llegaron a iniciar una partida, pero no sustituye la validación en la RTX 5050 concreta de Elytra.
 
 Fuentes:
 - [Epic: EAC Linux v2 ya está en beta para Fortnite](https://onlineservices.epicgames.com/news/eac-linux-v2-brings-fortnite-to-linux-in-beta)
