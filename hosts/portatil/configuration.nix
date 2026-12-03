@@ -81,13 +81,12 @@
   # config.hardware.enableRedistributableFirmware (activado aquí).
   hardware.enableRedistributableFirmware = true;
 
-  boot.kernelPackages = pkgs.linuxPackages_latest;
-
+  # eacnix.mode = "system" fija el kernel Bazzite OGC firmado en todo Elytra.
+  # No declarar boot.kernelPackages aquí: eacnix selecciona el kernel y su árbol
+  # de módulos firmado como una única unidad.
+  #
   # Se conservan las mitigaciones de vulnerabilidades de CPU del kernel.
   # Desactivarlas no garantiza más FPS y reduce la protección frente a ciertos ataques.
-
-  # El módulo NVIDIA del pin añade modeset/fbdev y la preservación de VRAM
-  # a modprobe.d cuando PRIME offload, modesetting y powerManagement están activos.
 
   boot.binfmt.emulatedSystems = [ "aarch64-linux" ];
 
@@ -115,8 +114,8 @@
 
     nvidiaSettings = true;
 
-    # Para gaming/hardware reciente: selector latest (elige la más nueva entre
-    # production y new_feature en nixpkgs; no significa exclusivamente production).
+    # Se conserva como alternativa declarativa si en el futuro se desactiva eacnix.
+    # En el sistema EAC, eacnix fuerza el paquete NVIDIA abierto firmado de Bazzite.
     branch = "latest";
 
     powerManagement = {
@@ -137,6 +136,28 @@
 
       intelBusId = "PCI:0:2:0";
       nvidiaBusId = "PCI:1:0:0";
+    };
+  };
+
+  # Easy Anti-Cheat Linux v2 necesita un kernel y módulos firmados con una
+  # autoridad reconocida. En Elytra se usa la ruta completa de Bazzite para
+  # evitar módulos NVIDIA locales sin firma y claves MOK propias.
+  eacnix = {
+    enable = true;
+    vendor = "bazzite";
+    mode = "system";
+
+    nvidia = {
+      enable = true;
+      flavor = "open";
+    };
+
+    boot = {
+      label = "NixOS EAC";
+      addToBootOrder = true;
+      # Mantiene las entradas systemd-boot para recuperación con Secure Boot
+      # desactivado; esas entradas no sirven para iniciar una sesión EAC válida.
+      hideFromBootMenu = false;
     };
   };
 
