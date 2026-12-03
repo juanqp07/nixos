@@ -107,6 +107,9 @@
               pkg:
               builtins.elem (pkgs.lib.getName pkg) [
                 "easyanticheat_eos"
+                "epic-games-launcher"
+                "steam"
+                "steam-unwrapped"
               ];
           };
         in
