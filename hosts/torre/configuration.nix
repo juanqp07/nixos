@@ -122,6 +122,8 @@
     (callPackage ../../packages/nori.nix { })
     # Cliente de terminal de Nori.
     (callPackage ../../packages/nori-cli.nix { })
+    # Epic Games Launcher nativo, empaquetado y actualizado por Nixpkgs.
+    epic-games-launcher
   ];
 
   # ---------------------------------------------------------

@@ -255,10 +255,27 @@ jobs:
           warnings="$(nix eval --json '.#nixosConfigurations.elytra.config.warnings')"
           jq -e 'all(.[]; (contains("unsigned kernel modules") | not))' <<< "$warnings" >/dev/null
 
+          # Both gaming desktops use the same native Nixpkgs package, never the Epic Flatpak.
+          for host in elytra titan; do
+            epic_launcher="$(nix eval --raw ".#nixosConfigurations.${host}.pkgs.epic-games-launcher.outPath")"
+            test -n "$epic_launcher"
+            system_packages="$(nix eval --json ".#nixosConfigurations.${host}.config.environment.systemPackages")"
+            jq -e --arg package "$epic_launcher" 'index($package) != null' <<< "$system_packages" >/dev/null
+            flatpaks="$(nix eval --json ".#nixosConfigurations.${host}.config.services.flatpak.packages")"
+            jq -e '([.[] | select(. == "com.epicgames.launcher" or (type == "object" and .appId == "com.epicgames.launcher"))] | length) == 0' <<< "$flatpaks" >/dev/null
+            epic_version="$(nix eval --raw ".#nixosConfigurations.${host}.pkgs.epic-games-launcher.version")"
+            echo "$host Epic Games Launcher version from locked nixpkgs: $epic_version"
+          done
+
       - name: Build EAC Linux v2 service package
         if: matrix.host == 'elytra' || matrix.host == 'titan'
         run: |
           nix build --no-link --show-trace ".#easyanticheat-eos"
+
+      - name: Build Nixpkgs Epic Games Launcher package
+        if: matrix.host == 'elytra' || matrix.host == 'titan'
+        run: |
+          nix build --no-link --show-trace ".#nixosConfigurations.${{ matrix.host }}.pkgs.epic-games-launcher"
 
       - name: Verify Titan EAC Fedora specialisation
         if: matrix.host == 'titan'
