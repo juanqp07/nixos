@@ -103,9 +103,11 @@
           # package output that exposes it, not in every package build.
           pkgsUnfree = import nixpkgs {
             system = "x86_64-linux";
-            config.allowUnfreePredicate = pkg: builtins.elem (pkgs.lib.getName pkg) [
-              "easyanticheat_eos"
-            ];
+            config.allowUnfreePredicate =
+              pkg:
+              builtins.elem (pkgs.lib.getName pkg) [
+                "easyanticheat_eos"
+              ];
           };
         in
         {
