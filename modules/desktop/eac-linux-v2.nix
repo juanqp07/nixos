@@ -52,18 +52,18 @@ in
   config = lib.mkIf config.eacnix.enable (
     lib.mkMerge [
       (lib.mkIf (config.eacnix.mode == "specialisation") {
-      # eacnix itself defines this specialisation with Fedora's signed kernel,
-      # lockdown, IOMMU and BPF settings. NixOS merges both definitions.
-      specialisation.eac.configuration = eacService;
-    })
+        # eacnix itself defines this specialisation with Fedora's signed kernel,
+        # lockdown, IOMMU and BPF settings. NixOS merges both definitions.
+        specialisation.eac.configuration = eacService;
+      })
 
       (lib.mkIf (config.eacnix.mode == "system") (
-      # In system mode the vendor kernel is the everyday kernel as well.
-      # Locally built xpadneo cannot load under lockdown, so disable it there.
-      eacService
-      // {
-        hardware.xpadneo.enable = lib.mkForce false;
-      }
+        # In system mode the vendor kernel is the everyday kernel as well.
+        # Locally built xpadneo cannot load under lockdown, so disable it there.
+        eacService
+        // {
+          hardware.xpadneo.enable = lib.mkForce false;
+        }
       ))
     ]
   );
