@@ -230,7 +230,7 @@ La auditoría de decisiones, compromisos y pruebas recomendadas por equipo está
 
 La revisión de exposición de red, privilegios Docker y modularización de Atlas está en [`docs/security-review.md`](docs/security-review.md).
 
-La configuración de Fortnite / Easy Anti-Cheat Linux v2 de Elytra y sus pasos de firmware/MOK están en [`docs/eac-linux-v2.md`](docs/eac-linux-v2.md).
+La configuración de Fortnite / Easy Anti-Cheat Linux v2 de Elytra y Titan, incluidas las especializaciones y los pasos de firmware, está en [`docs/eac-linux-v2.md`](docs/eac-linux-v2.md).
 
 ## 🔄 Actualización controlada de dependencias
 
