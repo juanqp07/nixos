@@ -203,6 +203,14 @@ jobs:
         run: |
           nix eval --show-trace --raw ".#nixosConfigurations.${{ matrix.host }}.config.system.build.toplevel.drvPath" >/dev/null
 
+      - name: Verify shared maintenance lock permissions
+        run: |
+          rules="$(nix eval --json ".#nixosConfigurations.${{ matrix.host }}.config.systemd.tmpfiles.rules")"
+          jq -e '
+            index("f /run/lock/nixos-maintenance.lock 0660 root users -") != null and
+            index("z /run/lock/nixos-maintenance.lock 0660 root users -") != null
+          ' <<< "$rules" >/dev/null
+
       - name: Verify Nix garbage collection policy
         if: matrix.host != 'palco'
         run: |
