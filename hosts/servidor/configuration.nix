@@ -47,10 +47,10 @@
   services = {
     irqbalance.enable = true;
 
-    journald.extraConfig = ''
-      SystemMaxUse=1G
-      MaxRetentionSec=2week
-    '';
+    journald.settings.Journal = {
+      SystemMaxUse = "1G";
+      MaxRetentionSec = "2week";
+    };
 
     netbird.enable = true;
 
