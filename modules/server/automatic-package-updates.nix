@@ -2,14 +2,17 @@
 
 let
   system = "x86_64-linux";
+  packageConfig = {
+    allowUnfree = true;
+  };
   stablePkgs = import inputs.nixpkgs-stable {
     inherit system;
-    config = config.nixpkgs.config;
+    config = packageConfig;
     overlays = config.nixpkgs.overlays;
   };
   updatedPkgs = import inputs.nixpkgs-server-packages {
     inherit system;
-    config = config.nixpkgs.config;
+    config = packageConfig;
   };
   updateTime = if config.networking.hostName == "atlas" then "04:00" else "05:30";
 in
