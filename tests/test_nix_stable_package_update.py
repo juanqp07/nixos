@@ -19,10 +19,19 @@ class StablePackageUpdateTests(unittest.TestCase):
         self.flake.mkdir()
         (self.flake / "flake.nix").write_text("{}\n", encoding="utf-8")
         subprocess.run(["git", "init", "-q", str(self.flake)], check=True)
-        subprocess.run(["git", "-C", str(self.flake), "config", "user.email", "test@example.invalid"], check=True)
-        subprocess.run(["git", "-C", str(self.flake), "config", "user.name", "Test"], check=True)
+        subprocess.run(
+            ["git", "-C", str(self.flake), "config", "user.email", "test@example.invalid"],
+            check=True,
+        )
+        subprocess.run(
+            ["git", "-C", str(self.flake), "config", "user.name", "Test"],
+            check=True,
+        )
         subprocess.run(["git", "-C", str(self.flake), "add", "flake.nix"], check=True)
-        subprocess.run(["git", "-C", str(self.flake), "commit", "-qm", "test"], check=True)
+        subprocess.run(
+            ["git", "-C", str(self.flake), "commit", "-qm", "test"],
+            check=True,
+        )
 
         self.old = self.root / "old-system"
         self.candidate = self.root / "candidate-system"
