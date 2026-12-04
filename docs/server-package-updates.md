@@ -34,6 +34,24 @@ migraciones y versiones de imágenes Arcane continúan por el flujo de PR y
 `nix-maintain`. Arcane Manager y Agent siguen actualizándose juntos y con sus
 copias de seguridad previas.
 
+## Primera activación
+
+La migración de 26.11 y la instalación del temporizador requieren un único
+despliegue manual de esta configuración en cada servidor. Después de fusionar
+la PR, sincroniza el checkout de cada servidor una vez y prepara la generación
+con el mantenimiento habitual:
+
+```bash
+cd /home/juan/nixos
+git pull --ff-only
+nix-maintain
+```
+
+La primera generación de 26.11 puede cambiar kernel, initrd o systemd. En ese
+caso se activa con un reinicio manual planificado. El temporizador de paquetes
+solo empezará a ejecutarse cuando arranque la generación nueva. A partir de
+entonces, las actualizaciones de paquetes no necesitan más `git pull`.
+
 ## Horarios
 
 El temporizador ejecuta una comprobación diaria escalonada:
