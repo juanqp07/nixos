@@ -211,6 +211,28 @@ jobs:
           test "$(nix eval --json "$gc_config.dates")" = '["weekly"]'
           test "$(nix eval --raw "$gc_config.options")" = "--delete-older-than 14d"
 
+      - name: Verify stable server package update policy
+        if: matrix.host == 'atlas' || matrix.host == 'pico'
+        run: |
+          set -Eeuo pipefail
+
+          host="${{ matrix.host }}"
+          system=".#nixosConfigurations.$host.config"
+          expected_time="04:00"
+          [[ "$host" == "pico" ]] && expected_time="05:30"
+
+          test "$(nix eval --json "$system.system.autoUpgrade.enable")" = "false"
+          test "$(nix eval --raw "$system.system.autoUpgrade.operation")" = "boot"
+          test "$(nix eval --raw "$system.systemd.timers.nixos-stable-package-update.timerConfig.OnCalendar")" = "$expected_time"
+          test "$(nix eval --raw "$system.boot.kernelPackages.kernel.modDirVersion")" != ""
+          test "$(nix eval --raw "$system.virtualisation.docker.package.version")" != ""
+
+          jq -e '
+            .nodes["nixpkgs-stable"].original.ref == "nixos-26.11" and
+            .nodes["nixpkgs-server-packages"].original.ref == "nixos-26.11" and
+            .nodes["home-manager-stable"].original.ref == "release-26.11"
+          ' flake.lock >/dev/null
+
       - name: Verify Elytra resource policy
         if: matrix.host == 'elytra'
         run: |
