@@ -217,10 +217,10 @@
     ];
 
 }
-// lib.optionalAttrs (
-  config.networking.hostName != "atlas" && config.networking.hostName != "pico"
-) {
-  # Server hosts pass allowUnfree directly when constructing their external
-  # package sets; other hosts retain the common nixpkgs configuration.
-  nixpkgs.config.allowUnfree = true;
-}
+//
+  lib.optionalAttrs (config.networking.hostName != "atlas" && config.networking.hostName != "pico")
+    {
+      # Server hosts pass allowUnfree directly when constructing their external
+      # package sets; other hosts retain the common nixpkgs configuration.
+      nixpkgs.config.allowUnfree = true;
+    }
