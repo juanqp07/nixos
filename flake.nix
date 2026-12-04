@@ -4,8 +4,12 @@
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
 
-    # Canal estable para los servidores (atlas, pico): solo correcciones y seguridad.
-    nixpkgs-stable.url = "github:nixos/nixpkgs/nixos-26.05";
+    # NixOS 26.11 estable: módulos declarativos revisados mediante PR.
+    nixpkgs-stable.url = "github:nixos/nixpkgs/nixos-26.11";
+
+    # Paquetes de servidor: misma rama estable, refrescada por el temporizador
+    # local sin modificar flake.lock ni descargar cambios de configuración.
+    nixpkgs-server-packages.url = "github:nixos/nixpkgs/nixos-26.11";
 
     # Home Manager para hosts que siguen nixpkgs-unstable.
     home-manager = {
@@ -13,9 +17,9 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    # Home Manager alineado con nixos-26.05 para los servidores.
+    # Home Manager alineado con nixos-26.11 para los servidores.
     home-manager-stable = {
-      url = "github:nix-community/home-manager/release-26.05";
+      url = "github:nix-community/home-manager/release-26.11";
       inputs.nixpkgs.follows = "nixpkgs-stable";
     };
 
