@@ -86,15 +86,15 @@ for host in atlas pico; do
   compare_component "$host" "nftables enablement" "config.networking.nftables.enable" raw manual
 
   case "$host" in
-    atlas)
-      compare_component "$host" "Arcane Manager unit" 'config.systemd.units."docker-arcane.service".text' raw manual
-      compare_component "$host" "Arcane PostgreSQL unit" 'config.systemd.units."docker-arcane-postgres.service".text' raw manual
-      compare_component "$host" "Arcane proxy unit" 'config.systemd.units."docker-arcane-docker-proxy.service".text' raw manual
-      compare_component "$host" "Atlas Docker firewall unit" 'config.systemd.units."docker-published-ports-private.service".text' raw manual
-      ;;
-    pico)
-      compare_component "$host" "Arcane Agent unit" 'config.systemd.units."docker-arcane-agent.service".text' raw manual
-      ;;
+  atlas)
+    compare_component "$host" "Arcane Manager unit" 'config.systemd.units."docker-arcane.service".text' raw manual
+    compare_component "$host" "Arcane PostgreSQL unit" 'config.systemd.units."docker-arcane-postgres.service".text' raw manual
+    compare_component "$host" "Arcane proxy unit" 'config.systemd.units."docker-arcane-docker-proxy.service".text' raw manual
+    compare_component "$host" "Atlas Docker firewall unit" 'config.systemd.units."docker-published-ports-private.service".text' raw manual
+    ;;
+  pico)
+    compare_component "$host" "Arcane Agent unit" 'config.systemd.units."docker-arcane-agent.service".text' raw manual
+    ;;
   esac
 
   compare_component "$host" "Docker Engine" "config.virtualisation.docker.package.drvPath" raw manual
