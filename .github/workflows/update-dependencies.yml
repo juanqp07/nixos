@@ -40,11 +40,13 @@ jobs:
           remote_sha="$(git ls-remote --heads origin "refs/heads/$branch" | awk 'NR == 1 { print $1 }')"
 
           git fetch origin main
+          base_sha="$(git rev-parse origin/main)"
           git switch --create "$branch" origin/main
 
           {
             echo "branch=$branch"
             echo "remote_sha=$remote_sha"
+            echo "base_sha=$base_sha"
           } >> "$GITHUB_OUTPUT"
 
       - name: Update all locked Flake inputs
@@ -103,18 +105,49 @@ jobs:
               origin "HEAD:refs/heads/$BRANCH"
           fi
 
+      - name: Compare reboot requirements for Atlas and Pico
+        if: steps.changes.outputs.has_changes == 'true'
+        id: reboot
+        env:
+          BASE_SHA: ${{ steps.branch.outputs.base_sha }}
+        run: |
+          set -Eeuo pipefail
+          base_parent="$(mktemp -d)"
+          base_dir="$base_parent/base"
+          cleanup() {
+            git worktree remove --force "$base_dir" >/dev/null 2>&1 || true
+            rm -rf -- "$base_parent"
+          }
+          trap cleanup EXIT
+
+          git worktree add --detach "$base_dir" "$BASE_SHA"
+          report="$(bash scripts/nix-update-reboot-report.sh "$base_dir" "$GITHUB_WORKSPACE")"
+
+          {
+            echo "report<<NIX_REBOOT_REPORT"
+            printf '%s\n' "$report"
+            echo "NIX_REBOOT_REPORT"
+          } >> "$GITHUB_OUTPUT"
+
+          printf '%s\n' "$report" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Create or update dependency pull request
         if: steps.changes.outputs.has_changes == 'true'
         id: pull-request
         env:
           GH_TOKEN: ${{ github.token }}
           BRANCH: ${{ steps.branch.outputs.branch }}
+          REBOOT_REPORT: ${{ steps.reboot.outputs.report }}
         run: |
           set -Eeuo pipefail
           title="chore(deps): update Flake inputs and container digests"
           body="This PR refreshes the revisions pinned in flake.lock and resolves the current immutable OCI manifest digests for the container images declared in the NixOS host modules.
 
-          No deployment is performed. The PR must pass the quality gate and all five NixOS host evaluations before it is merged."
+          No deployment is performed. The PR must pass the quality gate and all five NixOS host evaluations before it is merged.
+
+          ## Reboot requirements
+
+          $REBOOT_REPORT"
 
           find_open_pr() {
             gh api --method GET "repos/$GITHUB_REPOSITORY/pulls" \
