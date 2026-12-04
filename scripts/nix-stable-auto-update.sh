@@ -18,7 +18,7 @@ write_status() {
   local message="$2"
   local tmp
   mkdir -p "$STATE_DIR"
-  chmod 0750 "$STATE_DIR"
+  chmod 2770 "$STATE_DIR"
   tmp="$(mktemp "$STATE_DIR/status.XXXXXX")"
   {
     printf 'state=%s\n' "$state"
@@ -63,7 +63,7 @@ export GIT_CONFIG_KEY_0=safe.directory
 export GIT_CONFIG_VALUE_0="$FLAKE_DIR"
 
 mkdir -p /run/lock "$STATE_DIR"
-chmod 0750 "$STATE_DIR"
+chmod 2770 "$STATE_DIR"
 exec 9>/run/lock/nixos-maintenance.lock
 flock -n 9 || defer "Hay otro mantenimiento NixOS en curso."
 
@@ -162,7 +162,7 @@ if [[ "$NIXPKGS_CANDIDATE_REV" == "$BASELINE_NIXPKGS_REV" &&
   printf '%s\n' "$LOCK_HOME_MANAGER_REV" >"$BASELINE_HOME_MANAGER_LOCK_FILE"
   printf '%s\n' "$BASELINE_NIXPKGS_REV" >"$APPLIED_NIXPKGS_FILE"
   printf '%s\n' "$BASELINE_HOME_MANAGER_REV" >"$APPLIED_HOME_MANAGER_FILE"
-  chmod 0640 "$STATE_DIR"/*
+  chmod 0660 "$STATE_DIR"/*
   write_status current "No hay cambios nuevos en las ramas estables."
   exit 0
 fi
@@ -285,6 +285,6 @@ printf '%s\n' "$HOME_MANAGER_CANDIDATE_REV" >"$APPLIED_HOME_MANAGER_FILE"
 printf '%s\n' "$LOCK_NIXPKGS_REV" >"$BASELINE_NIXPKGS_LOCK_FILE"
 printf '%s\n' "$LOCK_HOME_MANAGER_REV" >"$BASELINE_HOME_MANAGER_LOCK_FILE"
 printf '%s\n' "$CONFIG_REV" >"$APPROVED_CONFIG_FILE"
-chmod 0640 "$STATE_DIR"/*
+chmod 0660 "$STATE_DIR"/*
 
 write_status updated "Paquetes estables actualizados. No hace falta reiniciar."
