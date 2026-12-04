@@ -6,11 +6,11 @@ set -Eeuo pipefail
 
 HOST="${NIXOS_UPDATE_HOST:-$(hostname -s)}"
 case "$HOST" in
-  atlas | pico) ;;
-  *)
-    echo "Stable package updater is restricted to Atlas and Pico; found: $HOST" >&2
-    exit 2
-    ;;
+atlas | pico) ;;
+*)
+  echo "Stable package updater is restricted to Atlas and Pico; found: $HOST" >&2
+  exit 2
+  ;;
 esac
 
 FLAKE_DIR="${NIXOS_FLAKE_DIR:-/home/juan/nixos}"
