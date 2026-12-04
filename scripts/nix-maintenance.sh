@@ -155,6 +155,17 @@ if [[ "$HOST" == "atlas" || "$HOST" == "pico" ]]; then
   need_command python3
 fi
 
+# Manual maintenance uses the same moving stable package input as the
+# automatic updater, avoiding a downgrade to the older lockfile revision.
+NIXOS_PACKAGE_INPUT_FLAGS=()
+if [[ "$HOST" == "atlas" || "$HOST" == "pico" ]]; then
+  NIXOS_PACKAGE_INPUT_FLAGS=(
+    --override-input
+    nixpkgs-server-packages
+    github:NixOS/nixpkgs/nixos-26.11
+  )
+fi
+
 # El spinner se pinta en stderr para no contaminar salidas capturadas.
 # Solo se activa en terminales interactivas; CI y logs conservan salida limpia.
 SPINNER_ACTIVE=no
@@ -760,6 +771,7 @@ build_and_show() {
 
   run_step_show "Construyendo la clausura completa de $HOST" \
     sudo nix build --show-trace --print-build-logs --no-write-lock-file \
+    "${NIXOS_PACKAGE_INPUT_FLAGS[@]}" \
     --out-link "$BUILD_OUT_LINK" \
     ".#nixosConfigurations.$HOST.config.system.build.toplevel"
 
@@ -774,7 +786,7 @@ build_and_show() {
   show_closure_sizes
 
   run_step_show "Comprobando la activación sin aplicar cambios" \
-    sudo nixos-rebuild dry-activate --no-write-lock-file --flake ".#$HOST"
+    sudo nixos-rebuild dry-activate --no-write-lock-file --flake ".#$HOST" "${NIXOS_PACKAGE_INPUT_FLAGS[@]}"
   note "La generación está construida y validada; todavía no se ha aplicado."
 }
 
@@ -816,11 +828,11 @@ apply_generation() {
   backup_arcane_before_apply
   case "$OPERATION" in
   switch)
-    run_step_show "Aplicando la configuración ahora" sudo nixos-rebuild switch --no-write-lock-file --flake ".#$HOST"
+    run_step_show "Aplicando la configuración ahora" sudo nixos-rebuild switch --no-write-lock-file --flake ".#$HOST" "${NIXOS_PACKAGE_INPUT_FLAGS[@]}"
     APPLY_RESULT="Configuración aplicada"
     ;;
   boot)
-    run_step_show "Preparando la configuración para el próximo arranque" sudo nixos-rebuild boot --no-write-lock-file --flake ".#$HOST"
+    run_step_show "Preparando la configuración para el próximo arranque" sudo nixos-rebuild boot --no-write-lock-file --flake ".#$HOST" "${NIXOS_PACKAGE_INPUT_FLAGS[@]}"
     APPLY_RESULT="Preparada para el próximo arranque"
     ;;
   esac
