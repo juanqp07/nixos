@@ -69,7 +69,7 @@ class StablePackageUpdateTests(unittest.TestCase):
         fake_nix.write_text(
             "#!/usr/bin/env bash\n"
             "if [[ \"$1 $2\" == \"flake metadata\" ]]; then\n"
-            "  printf '{\"locks\":{\"nodes\":{\"nixpkgs-server-packages\":{\"locked\":{\"rev\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}}\\n'\n"
+            "  printf '{\"locks\":{\"nodes\":{\"nixpkgs-server-packages\":{\"locked\":{\"rev\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}}}\\n'\n"
             "elif [[ \"$1\" == \"build\" ]]; then\n"
             "  printf '%s\\n' \"$TEST_CANDIDATE\"\n"
             "else exit 90; fi\n",
