@@ -209,7 +209,7 @@ Atlas y Pico usan NixOS 26.11 estable. Un temporizador diario consulta el input 
 
 La recolección de basura de NixOS se ejecuta semanalmente en Elytra, Titan, Atlas y Pico, eliminando generaciones con más de 14 días. El comando `nix-maintain` agrupa el mantenimiento habitual:
 
-1. Conserva los inputs fijados en `flake.lock`, construye y valida la nueva generación y la aplica según la política del equipo.
+1. Conserva los inputs fijados en `flake.lock`; en Atlas y Pico utiliza además `nixpkgs-server-packages` de 26.11. Construye y valida la nueva generación y la aplica según la política del equipo.
 2. Elimina las generaciones NixOS antiguas del sistema y las generaciones XDG del perfil del usuario, conservando el periodo de 14 días.
 3. Actualiza Flatpak en las instalaciones del sistema y del usuario.
 4. Desinstala runtimes y extensiones Flatpak que ya no utiliza ninguna aplicación, tanto en el ámbito del sistema como en el del usuario. No utiliza `--delete-data`, por lo que conserva los datos de las aplicaciones en `~/.var/app`.
