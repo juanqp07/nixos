@@ -10,11 +10,11 @@ let
   assets = {
     "x86_64-linux" = {
       arch = "x86_64";
-      hash = "sha256-xD0Z2KnMAqWWlz77xw9biSXoLb9WbIUywgXHM9Q3J0w=";
+      hash = "sha256-eesdPfpWA7ZGUyFcZ92qWgBiw+ElWn3hq0uuf1gU8BE=";
     };
     "aarch64-linux" = {
       arch = "aarch64";
-      hash = "sha256-TUVVtUsWUtiH4zizaZfvuWqE0XV8OJxxptFTaIbBZ8A=";
+      hash = "sha256-tRYHR2DS0c5KcP7uFZm/MM6b6uv0YTTd91KCQg2laks=";
     };
   };
 
@@ -24,7 +24,7 @@ let
 in
 appimageTools.wrapType2 (finalAttrs: {
   pname = "nori";
-  version = "1.2.1";
+  version = "1.3.0";
 
   src = fetchurl {
     url = "https://github.com/norifm/nori/releases/download/v${finalAttrs.version}/nori-desktop-${finalAttrs.version}-linux-${asset.arch}.AppImage";
@@ -39,9 +39,9 @@ appimageTools.wrapType2 (finalAttrs: {
   ];
 
   extraInstallCommands = ''
-    install -Dm444 "${finalAttrs.contents}/dev.nori.desktop.desktop" \
-      "$out/share/applications/dev.nori.desktop.desktop"
-    substituteInPlace "$out/share/applications/dev.nori.desktop.desktop" \
+    install -Dm444 "${finalAttrs.contents}/com.norifm.nori.desktop" \
+      "$out/share/applications/com.norifm.nori.desktop"
+    substituteInPlace "$out/share/applications/com.norifm.nori.desktop" \
       --replace-fail 'Exec=nori-desktop' 'Exec=nori'
 
     install -Dm444 "${finalAttrs.contents}/nori.png" \
