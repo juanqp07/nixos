@@ -222,24 +222,9 @@
   ];
 
   # --- 5. ACTUALIZACIONES DEL SISTEMA ---
-  # Pico hereda la política común de recolección semanal con retención de 14 días.
-
-  # Este path usa el checkout local y el flake.lock presente en él. El timer NO
-  # ejecuta git pull ni sincroniza /home/juan/nixos con GitHub: esa sincronización
-  # debe hacerse y revisarse por separado antes de preparar una nueva generación.
-  system.autoUpgrade = {
-    enable = true;
-    flake = "path:/home/juan/nixos#pico";
-    upgrade = false;
-    operation = "boot";
-    flags = [
-      "-L"
-      "--no-write-lock-file"
-    ];
-    # Escalonado respecto a atlas (04:00); prepara una generación sin activarla en caliente.
-    dates = "05:30";
-    randomizedDelaySec = "45min";
-  };
+  # La política diaria compartida de paquetes estables está en
+  # modules/server/automatic-package-updates.nix. La configuración de
+  # infraestructura continúa usando nix-maintain en modo boot.
 
   # --- 6. PAQUETES ---
   environment.systemPackages = with pkgs; [
