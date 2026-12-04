@@ -40,7 +40,10 @@ for host in atlas pico; do
   if ((unknown)); then
     printf '| %s | **Indeterminado** | Faltan componentes para una comparación completa |\n' "$host"
   elif (("${#changed[@]}" > 0)); then
-    joined="$(IFS=', '; printf '%s' "${changed[*]}")"
+    joined="$(
+      IFS=', '
+      printf '%s' "${changed[*]}"
+    )"
     printf '| %s | **Reinicio necesario** | %s |\n' "$host" "$joined"
   else
     printf '| %s | **No necesario** | Ninguno de los cuatro componentes de arranque |\n' "$host"
