@@ -177,23 +177,8 @@
     opencode
   ];
 
-  # --- ACTUALIZACIONES AUTOMÁTICAS ---
-  # Este path usa el checkout local y el flake.lock presente en él. El timer NO
-  # ejecuta git pull ni sincroniza /home/juan/nixos con GitHub: esa sincronización
-  # debe hacerse y revisarse por separado antes de preparar una nueva generación.
-  system.autoUpgrade = {
-    enable = true;
-    flake = "path:/home/juan/nixos#atlas";
-    upgrade = false;
-    operation = "boot";
-    flags = [
-      "-L"
-      "--no-write-lock-file"
-    ];
-    # Prepara la generación fuera del horario de uso; se activa en el siguiente reinicio planificado.
-    dates = "04:00";
-    randomizedDelaySec = "45min";
-  };
+  # Las actualizaciones de paquetes estables y el modo manual de infraestructura
+  # se configuran de forma compartida en modules/server/automatic-package-updates.nix.
 
   system.stateVersion = "25.11";
 }
