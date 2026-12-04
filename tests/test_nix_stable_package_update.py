@@ -26,15 +26,18 @@ class StablePackageUpdateTests(unittest.TestCase):
 
         self.old = self.root / "old-system"
         self.candidate = self.root / "candidate-system"
+        self.next_candidate = self.root / "next-candidate-system"
         self.targets = self.root / "targets"
         self.old.mkdir()
         self.candidate.mkdir()
+        self.next_candidate.mkdir()
         self.targets.mkdir()
         for component in COMPONENTS:
             target = self.targets / component
             target.write_text(component, encoding="utf-8")
             (self.old / component).symlink_to(target)
             (self.candidate / component).symlink_to(target)
+            (self.next_candidate / component).symlink_to(target)
 
         self.booted = self.root / "booted-system"
         self.current = self.root / "current-system"
@@ -69,6 +72,7 @@ class StablePackageUpdateTests(unittest.TestCase):
             "PATH": f"{self.bin}{os.pathsep}{self.env['PATH']}",
             "NIXOS_FLAKE_DIR": str(self.flake),
             "NIXOS_UPDATE_HOST": "atlas",
+            "NIXOS_STORE_PREFIX": str(self.root),
             "NIXOS_BOOTED_SYSTEM": str(self.booted),
             "NIXOS_CURRENT_SYSTEM": str(self.current),
             "NIXOS_SELECTED_SYSTEM": str(self.selected),
@@ -111,6 +115,7 @@ class StablePackageUpdateTests(unittest.TestCase):
         self.current.symlink_to(self.candidate)
         self.selected.unlink()
         self.selected.symlink_to(self.candidate)
+        self.env["TEST_CANDIDATE"] = str(self.next_candidate)
 
         # The booted generation is old but kernel/systemd paths remain equal.
         result = self.run_updater()
