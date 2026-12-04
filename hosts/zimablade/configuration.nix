@@ -51,10 +51,10 @@
 
   # Servicios del host.
   services = {
-    journald.extraConfig = ''
-      SystemMaxUse=256M
-      MaxRetentionSec=1week
-    '';
+    journald.settings.Journal = {
+      SystemMaxUse = "256M";
+      MaxRetentionSec = "1week";
+    };
 
     netbird.enable = true;
     thermald.enable = true;
