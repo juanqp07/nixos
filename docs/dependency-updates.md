@@ -2,7 +2,7 @@
 
 ## Qué automatiza
 
-El workflow `.github/workflows/update-dependencies.yml` se ejecuta cada miércoles
+El workflow `.github/workflows/update-dependencies.yml` se ejecuta diariamente
 a las 08:17 UTC y también admite ejecución manual desde GitHub Actions.
 
 Realiza dos operaciones:
@@ -25,6 +25,9 @@ mantienen fuera del repositorio no se modifican.
 
 - Crea o actualiza la rama `automation/flake-and-image-updates`.
 - Abre o actualiza una PR de dependencias.
+- Compara las clausuras NixOS de Atlas y Pico entre `main` y la rama propuesta.
+- Añade a la PR el informe **Reinicio necesario / No necesario / Indeterminado**,
+  con los componentes kernel, módulos, initrd y systemd que difieran.
 - Lanza explícitamente `nixos-check.yml` contra la rama de actualización.
 - No instala ni despliega nada en los equipos.
 - Si no hay cambios en el lockfile ni en los digests, no abre una PR vacía.
@@ -43,7 +46,7 @@ la creación automática de PR.
 
 Tras fusionar esta configuración, puedes iniciarla manualmente desde
 **Actions → Update Flake inputs and container digests → Run workflow**.
-La ejecución programada posterior es semanal.
+La ejecución programada posterior es diaria.
 
 ## Revisión de las PR
 
@@ -78,3 +81,16 @@ segura de credenciales; no se deben guardar tokens en el repositorio.
 Las pruebas offline están en
 `tests/test_update_docker_digests.py`. Se ejecutan junto con el resto de
 tests unitarios del job de calidad.
+
+
+## Actualizaciones diarias de paquetes en Atlas y Pico
+
+Los servidores también ejecutan un temporizador local independiente del
+workflow de PR. Consulta [server-package-updates.md](server-package-updates.md)
+para conocer qué input sigue, qué componentes quedan protegidos y cómo revisar
+el servicio `nixos-stable-package-update.service`.
+
+La actualización diaria de paquetes no sincroniza el checkout ni cambia el
+lockfile. Las actualizaciones del árbol de módulos NixOS, kernel, systemd,
+Nix, Docker Engine y configuración declarativa continúan pasando por revisión
+y despliegue manual.
