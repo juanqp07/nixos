@@ -84,20 +84,22 @@ class StablePackageUpdateTests(unittest.TestCase):
         fake_rebuild.chmod(0o755)
 
         self.env = os.environ.copy()
-        self.env.update({
-            "PATH": f"{self.bin}{os.pathsep}{self.env['PATH']}",
-            "NIXOS_FLAKE_DIR": str(self.flake),
-            "NIXOS_UPDATE_HOST": "atlas",
-            "NIXOS_STORE_PREFIX": str(self.root),
-            "NIXOS_BOOTED_SYSTEM": str(self.booted),
-            "NIXOS_CURRENT_SYSTEM": str(self.current),
-            "NIXOS_SELECTED_SYSTEM": str(self.selected),
-            "NIXOS_UPDATE_LOCK_FILE": str(self.root / "update.lock"),
-            "NIXOS_NIX_BIN": str(fake_nix),
-            "NIXOS_REBUILD_BIN": str(fake_rebuild),
-            "TEST_CANDIDATE": str(self.candidate),
-            "TEST_REBUILD_LOG": str(self.rebuild_log),
-        })
+        self.env.update(
+            {
+                "PATH": f"{self.bin}{os.pathsep}{self.env['PATH']}",
+                "NIXOS_FLAKE_DIR": str(self.flake),
+                "NIXOS_UPDATE_HOST": "atlas",
+                "NIXOS_STORE_PREFIX": str(self.root),
+                "NIXOS_BOOTED_SYSTEM": str(self.booted),
+                "NIXOS_CURRENT_SYSTEM": str(self.current),
+                "NIXOS_SELECTED_SYSTEM": str(self.selected),
+                "NIXOS_UPDATE_LOCK_FILE": str(self.root / "update.lock"),
+                "NIXOS_NIX_BIN": str(fake_nix),
+                "NIXOS_REBUILD_BIN": str(fake_rebuild),
+                "TEST_CANDIDATE": str(self.candidate),
+                "TEST_REBUILD_LOG": str(self.rebuild_log),
+            }
+        )
 
     def run_updater(self):
         return subprocess.run(
