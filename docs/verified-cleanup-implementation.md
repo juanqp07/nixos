@@ -45,9 +45,12 @@ backend DRM. El relay `hbbs`/`hbbr` de Atlas permanece intacto.
   de NetworkManager, `LC_ALL` (el locale común ya configura `LANG`) y los
   tmpfiles que recreaban directorios antiguos de Dockge. No se borra ningún
   directorio/dato existente de `/mnt/datos`.
-- Atlas y Pico: se deja explícito en los comentarios de `system.autoUpgrade`
-  que `path:/home/juan/nixos` apunta a un checkout local y no hace `git pull`.
-  El timer no mantiene sincronizado el repositorio con GitHub.
+- Atlas y Pico: el temporizador `nixos-stable-package-update.timer` consulta
+  diariamente las ramas estables de Nixpkgs y Home Manager sin hacer `git pull`
+  ni modificar `flake.lock`. Las actualizaciones de paquetes solo se aplican si
+  kernel, initrd, systemd, Docker, firewall, red, acceso remoto y almacenamiento
+  permanecen idénticos. Los cambios de configuración siguen requiriendo
+  `git pull --ff-only` y `nix-maintain`; el reinicio continúa siendo manual.
 - Atlas y Pico: Technitium DNS se ejecuta como contenedor Docker, no como
   servicio DNS nativo declarado en NixOS. En ambos hosts, INPUT no abre DNS
   porque el Compose compartido publica los puertos mediante Docker bridge.
@@ -340,13 +343,13 @@ sudo ip6tables -vnL PICO-TECHNITIUM-PRIVATE
 Atlas:
 
 ```bash
-systemctl status earlyoom docker nixos-upgrade.service --no-pager
+systemctl status earlyoom docker nixos-stable-package-update.service --no-pager
 journalctl -u earlyoom -b --no-pager
 docker stats --no-stream
 docker info --format 'log-driver={{.LoggingDriver}}'
 sudo iptables -vnL DOCKER-USER
 sudo ip6tables -vnL DOCKER-USER
-systemctl list-timers --all | grep -E 'nixos-upgrade|fstrim'
+systemctl list-timers --all | grep -E 'nixos-stable-package-update|fstrim'
 git -C /home/juan/nixos status --short --branch
 git -C /home/juan/nixos rev-parse HEAD
 ```
@@ -397,9 +400,13 @@ un substituter privado ni un token Cachix a este repositorio; solo tiene sentido
 cuando exista una caché propia que publique cierres de paquetes locales (por
 ejemplo Nori) o builds de sistema de manera deliberada.
 
-El timer `system.autoUpgrade` de Atlas/Pico no hace sincronización Git. Antes de
-esperar que prepare una generación nueva, actualizar/revisar el checkout local,
-comprobar el hash de Git y después revisar `journalctl -u nixos-upgrade.service`.
+El temporizador `nixos-stable-package-update` no sincroniza Git: consulta las ramas
+estables y aplica únicamente paquetes no críticos tras comparar derivaciones.
+Tras desplegar una nueva configuración o cambiar el lockfile, ejecuta
+`git pull --ff-only` y `nix-maintain` manualmente; la primera ejecución registra
+la revisión de configuración aprobada. Revisa el resultado con
+`journalctl -u nixos-stable-package-update.service` y
+`/var/lib/nixos-stable-update/status`.
 Los helpers Fish `nix-up-atlas` y `nix-up-pico` primero ejecutan
 `nixos-rebuild build --flake .#host` localmente; si el build falla, abortan y no
 ejecutan el `switch --target-host`. El cambio remoto solo comienza después de
@@ -516,13 +523,13 @@ sudo ip6tables -vnL PICO-TECHNITIUM-PRIVATE
 Atlas:
 
 ```bash
-systemctl status earlyoom docker nixos-upgrade.service --no-pager
+systemctl status earlyoom docker nixos-stable-package-update.service --no-pager
 journalctl -u earlyoom -b --no-pager
 docker stats --no-stream
 docker info --format 'log-driver={{.LoggingDriver}}'
 sudo iptables -vnL DOCKER-USER
 sudo ip6tables -vnL DOCKER-USER
-systemctl list-timers --all | grep -E 'nixos-upgrade|fstrim'
+systemctl list-timers --all | grep -E 'nixos-stable-package-update|fstrim'
 git -C /home/juan/nixos status --short --branch
 git -C /home/juan/nixos rev-parse HEAD
 ```
@@ -573,9 +580,13 @@ un substituter privado ni un token Cachix a este repositorio; solo tiene sentido
 cuando exista una caché propia que publique cierres de paquetes locales (por
 ejemplo Nori) o builds de sistema de manera deliberada.
 
-El timer `system.autoUpgrade` de Atlas/Pico no hace sincronización Git. Antes de
-esperar que prepare una generación nueva, actualizar/revisar el checkout local,
-comprobar el hash de Git y después revisar `journalctl -u nixos-upgrade.service`.
+El temporizador `nixos-stable-package-update` no sincroniza Git: consulta las ramas
+estables y aplica únicamente paquetes no críticos tras comparar derivaciones.
+Tras desplegar una nueva configuración o cambiar el lockfile, ejecuta
+`git pull --ff-only` y `nix-maintain` manualmente; la primera ejecución registra
+la revisión de configuración aprobada. Revisa el resultado con
+`journalctl -u nixos-stable-package-update.service` y
+`/var/lib/nixos-stable-update/status`.
 Los helpers Fish `nix-up-atlas` y `nix-up-pico` primero ejecutan
 `nixos-rebuild build --flake .#host` localmente; si el build falla, abortan y no
 ejecutan el `switch --target-host`. El cambio remoto solo comienza después de
