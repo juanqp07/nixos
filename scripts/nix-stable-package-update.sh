@@ -21,6 +21,7 @@ SELECTED_SYSTEM="${NIXOS_SELECTED_SYSTEM:-/nix/var/nix/profiles/system}"
 LOCK_FILE="${NIXOS_UPDATE_LOCK_FILE:-/run/lock/nixos-stable-package-update.lock}"
 NIX_BIN="${NIXOS_NIX_BIN:-nix}"
 REBUILD_BIN="${NIXOS_REBUILD_BIN:-nixos-rebuild}"
+STORE_PREFIX="${NIXOS_STORE_PREFIX:-/nix/store}"
 
 log() {
   printf '[nixos-stable-package-update] %s\n' "$*"
@@ -83,7 +84,7 @@ CANDIDATE="$("$NIX_BIN" build \
   "$FLAKE_DIR#nixosConfigurations.$HOST.config.system.build.toplevel")" ||
   fail_update "No se pudo construir la generación candidata."
 
-[[ "$CANDIDATE" == /nix/store/* && -d "$CANDIDATE" ]] ||
+[[ "$CANDIDATE" == "$STORE_PREFIX/"* && -d "$CANDIDATE" ]] ||
   fail_update "Nix no devolvió una clausura de sistema válida."
 
 if [[ "$CANDIDATE" == "$CURRENT_PATH" ]]; then
