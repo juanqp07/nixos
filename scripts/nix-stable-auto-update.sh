@@ -49,8 +49,8 @@ need() {
 
 [[ "$EUID" -eq 0 ]] || fail "El actualizador debe ejecutarse como root."
 case "$HOST" in
-  atlas | pico) ;;
-  *) fail "Host fuera del alcance: $HOST" ;;
+atlas | pico) ;;
+*) fail "Host fuera del alcance: $HOST" ;;
 esac
 
 for command in date git jq logger mktemp mv nix readlink flock; do need "$command"; done
@@ -154,7 +154,7 @@ for rev in "$NIXPKGS_CANDIDATE_REV" "$HOME_MANAGER_CANDIDATE_REV"; do
 done
 
 if [[ "$NIXPKGS_CANDIDATE_REV" == "$BASELINE_NIXPKGS_REV" &&
-      "$HOME_MANAGER_CANDIDATE_REV" == "$BASELINE_HOME_MANAGER_REV" ]]; then
+  "$HOME_MANAGER_CANDIDATE_REV" == "$BASELINE_HOME_MANAGER_REV" ]]; then
   # Persist the current baseline so that a later local config/lock change is
   # detected before another unattended activation.
   printf '%s\n' "$CONFIG_REV" >"$APPROVED_CONFIG_FILE"
@@ -221,32 +221,32 @@ critical_attributes=(
 # NixOS module changes how Docker containers are started/stopped, wait for
 # the reviewed configuration workflow instead of restarting them in place.
 case "$HOST" in
-  atlas)
-    critical_attributes+=(
-      "config.systemd.units.\"docker-arcane.service\".text"
-      "config.systemd.units.\"docker-arcane-postgres.service\".text"
-      "config.systemd.units.\"docker-arcane-docker-proxy.service\".text"
-      "config.systemd.units.\"docker-published-ports-private.service\".text"
-    )
-    ;;
-  pico)
-    critical_attributes+=(
-      "config.systemd.units.\"docker-arcane-agent.service\".text"
-    )
-    ;;
+atlas)
+  critical_attributes+=(
+    "config.systemd.units.\"docker-arcane.service\".text"
+    "config.systemd.units.\"docker-arcane-postgres.service\".text"
+    "config.systemd.units.\"docker-arcane-docker-proxy.service\".text"
+    "config.systemd.units.\"docker-published-ports-private.service\".text"
+  )
+  ;;
+pico)
+  critical_attributes+=(
+    "config.systemd.units.\"docker-arcane-agent.service\".text"
+  )
+  ;;
 esac
 
 changed_critical=()
 for attribute in "${critical_attributes[@]}"; do
   format=raw
   case "$attribute" in
-    config.system.modulesTree | \
+  config.system.modulesTree | \
     config.networking.firewall.allowedTCPPorts | \
     config.networking.firewall.allowedUDPPorts | \
     config.networking.firewall.trustedInterfaces | \
     config.networking.firewall.interfaces)
-      format=json
-      ;;
+    format=json
+    ;;
   esac
 
   baseline_value="$(eval_attr "$BASELINE_NIXPKGS_URL" "$BASELINE_HOME_MANAGER_URL" "$format" "$attribute" 2>/dev/null)" ||
@@ -266,9 +266,9 @@ fi
 write_status applying "Actualizando paquetes estables sin cambios en componentes críticos."
 
 NIXOS_AUTO_PACKAGE_UPDATE=yes \
-NIXOS_MAINTENANCE_LOCK_HELD=yes \
-NIXOS_AUTO_NIXPKGS_REV="$NIXPKGS_CANDIDATE_REV" \
-NIXOS_AUTO_HOME_MANAGER_REV="$HOME_MANAGER_CANDIDATE_REV" \
+  NIXOS_MAINTENANCE_LOCK_HELD=yes \
+  NIXOS_AUTO_NIXPKGS_REV="$NIXPKGS_CANDIDATE_REV" \
+  NIXOS_AUTO_HOME_MANAGER_REV="$HOME_MANAGER_CANDIDATE_REV" \
   bash "$SCRIPT_DIR/nix-maintenance.sh" maintain --yes ||
   fail "nix-maintain no pudo construir o aplicar la actualización estable."
 
