@@ -18,7 +18,7 @@ in
   # Manual nix-maintain records the approved config revision here before the
   # first automatic timer execution. Keep it writable by juan and root.
   systemd.tmpfiles.rules = [
-    "d /var/lib/nixos-stable-update 0750 juan users -"
+    "d /var/lib/nixos-stable-update 2770 root users -"
   ];
 
   systemd.services.nixos-stable-package-update = {
@@ -50,10 +50,8 @@ in
       User = "root";
       Group = "users";
       StateDirectory = "nixos-stable-update";
-      StateDirectoryMode = "0750";
-      StateDirectoryUser = "juan";
-      StateDirectoryGroup = "users";
-      UMask = "0077";
+      StateDirectoryMode = "2770";
+      UMask = "0007";
       Nice = 10;
       IOSchedulingClass = "idle";
       TimeoutStartSec = "2h";
