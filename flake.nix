@@ -4,7 +4,7 @@
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
 
-    # NixOS 26.11 estable: módulos declarativos revisados mediante PR.
+    # NixOS 26.11 estable: módulos declarativos revisados mediante PR; no cambiar de canal sin migración.
     nixpkgs-stable.url = "github:nixos/nixpkgs/nixos-26.11";
 
     # Paquetes de servidor: misma rama estable, refrescada por el temporizador
