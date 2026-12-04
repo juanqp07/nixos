@@ -432,8 +432,8 @@ jobs:
           {
             echo "## Stable server build inputs"
             echo ""
-            echo "- Nixpkgs: `$nixpkgs_rev`"
-            echo "- Home Manager: `$home_manager_rev`"
+            echo "- Nixpkgs revision: $nixpkgs_rev"
+            echo "- Home Manager revision: $home_manager_rev"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Evaluate and build server configurations against current stable
