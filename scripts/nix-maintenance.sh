@@ -174,7 +174,7 @@ elif [[ "$HOST" == "atlas" || "$HOST" == "pico" ]] &&
   local_lock_nixpkgs="$(jq -er '.nodes["nixpkgs-stable"].locked.rev' flake.lock)"
   local_lock_home_manager="$(jq -er '.nodes["home-manager-stable"].locked.rev' flake.lock)"
   if [[ "$local_lock_nixpkgs" == "$(<"$STABLE_UPDATE_STATE/baseline-lock-nixpkgs-rev")" &&
-        "$local_lock_home_manager" == "$(<"$STABLE_UPDATE_STATE/baseline-lock-home-manager-rev")" ]]; then
+  "$local_lock_home_manager" == "$(<"$STABLE_UPDATE_STATE/baseline-lock-home-manager-rev")" ]]; then
     applied_nixpkgs="$(<"$STABLE_UPDATE_STATE/applied-nixpkgs-rev")"
     applied_home_manager="$(<"$STABLE_UPDATE_STATE/applied-home-manager-rev")"
     [[ "$applied_nixpkgs" =~ ^[0-9a-f]{40}$ && "$applied_home_manager" =~ ^[0-9a-f]{40}$ ]] ||
@@ -991,7 +991,7 @@ backup_arcane_before_apply() {
 run_update() {
   local update_inputs="${1:-no}"
 
-  if [[ "$update_inputs" == "yes" && ( "$HOST" == "atlas" || "$HOST" == "pico" ) ]]; then
+  if [[ "$update_inputs" == "yes" && ("$HOST" == "atlas" || "$HOST" == "pico") ]]; then
     die "Atlas y Pico solo actualizan inputs mediante PR en GitHub. Ejecuta nix-maintain para aplicar el lockfile revisado; no ejecutes nix-update en el servidor."
   fi
 
@@ -1052,28 +1052,28 @@ record_manual_server_approval() {
   [[ "${NIXOS_AUTO_PACKAGE_UPDATE:-no}" != "yes" ]] || return 0
 
   case "$APPLY_RESULT" in
-    "Configuración aplicada" | "Preparada para el próximo arranque")
-      mkdir -p "$STABLE_UPDATE_STATE"
-      local current_nixpkgs current_home_manager
-      current_nixpkgs="$(jq -er '.nodes["nixpkgs-stable"].locked.rev' flake.lock)" ||
-        die "No se pudo registrar la revisión estable aprobada de Nixpkgs."
-      current_home_manager="$(jq -er '.nodes["home-manager-stable"].locked.rev' flake.lock)" ||
-        die "No se pudo registrar la revisión estable aprobada de Home Manager."
+  "Configuración aplicada" | "Preparada para el próximo arranque")
+    mkdir -p "$STABLE_UPDATE_STATE"
+    local current_nixpkgs current_home_manager
+    current_nixpkgs="$(jq -er '.nodes["nixpkgs-stable"].locked.rev' flake.lock)" ||
+      die "No se pudo registrar la revisión estable aprobada de Nixpkgs."
+    current_home_manager="$(jq -er '.nodes["home-manager-stable"].locked.rev' flake.lock)" ||
+      die "No se pudo registrar la revisión estable aprobada de Home Manager."
 
-      # A reviewed lockfile change starts a new baseline. Otherwise retain the
-      # newer package revisions already applied automatically.
-      if [[ -f "$STABLE_UPDATE_STATE/baseline-lock-nixpkgs-rev" &&
-            "$current_nixpkgs" != "$(<"$STABLE_UPDATE_STATE/baseline-lock-nixpkgs-rev")" ]] ||
-         [[ -f "$STABLE_UPDATE_STATE/baseline-lock-home-manager-rev" &&
-            "$current_home_manager" != "$(<"$STABLE_UPDATE_STATE/baseline-lock-home-manager-rev")" ]]; then
-        rm -f -- "$STABLE_UPDATE_STATE/applied-nixpkgs-rev" \
-          "$STABLE_UPDATE_STATE/applied-home-manager-rev" \
-          "$STABLE_UPDATE_STATE/baseline-lock-nixpkgs-rev" \
-          "$STABLE_UPDATE_STATE/baseline-lock-home-manager-rev"
-      fi
-      git rev-parse HEAD >"$STABLE_UPDATE_STATE/approved-config-rev"
-      chmod 0600 "$STABLE_UPDATE_STATE/approved-config-rev"
-      ;;
+    # A reviewed lockfile change starts a new baseline. Otherwise retain the
+    # newer package revisions already applied automatically.
+    if [[ -f "$STABLE_UPDATE_STATE/baseline-lock-nixpkgs-rev" &&
+      "$current_nixpkgs" != "$(<"$STABLE_UPDATE_STATE/baseline-lock-nixpkgs-rev")" ]] ||
+      [[ -f "$STABLE_UPDATE_STATE/baseline-lock-home-manager-rev" &&
+        "$current_home_manager" != "$(<"$STABLE_UPDATE_STATE/baseline-lock-home-manager-rev")" ]]; then
+      rm -f -- "$STABLE_UPDATE_STATE/applied-nixpkgs-rev" \
+        "$STABLE_UPDATE_STATE/applied-home-manager-rev" \
+        "$STABLE_UPDATE_STATE/baseline-lock-nixpkgs-rev" \
+        "$STABLE_UPDATE_STATE/baseline-lock-home-manager-rev"
+    fi
+    git rev-parse HEAD >"$STABLE_UPDATE_STATE/approved-config-rev"
+    chmod 0600 "$STABLE_UPDATE_STATE/approved-config-rev"
+    ;;
   esac
 }
 
