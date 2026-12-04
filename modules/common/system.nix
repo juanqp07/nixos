@@ -99,6 +99,14 @@
     ];
   };
 
+  # nix-maintain se ejecuta como juan y el actualizador de Atlas/Pico como root.
+  # Ambos comparten el mismo inode para que flock impida mantenimientos simultáneos.
+  # f lo crea en el arranque; z corrige también propietario y permisos si ya existía.
+  systemd.tmpfiles.rules = [
+    "f /run/lock/nixos-maintenance.lock 0660 root users -"
+    "z /run/lock/nixos-maintenance.lock 0660 root users -"
+  ];
+
   # Mostrar asteriscos al introducir contraseñas en las solicitudes de sudo.
   # Afecta a todos los hosts que importan este módulo común.
   security.sudo.extraConfig = ''
