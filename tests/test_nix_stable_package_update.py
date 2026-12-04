@@ -68,9 +68,9 @@ class StablePackageUpdateTests(unittest.TestCase):
         fake_nix = self.bin / "nix"
         fake_nix.write_text(
             "#!/usr/bin/env bash\n"
-            "if [[ \"$1 $2\" == \"flake metadata\" ]]; then\n"
-            "  printf '{\"locks\":{\"nodes\":{\"nixpkgs-server-packages\":{\"locked\":{\"rev\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}}}\\n'\n"
-            "elif [[ \"$1\" == \"build\" ]]; then\n"
+            'if [[ "$1 $2" == "flake metadata" ]]; then\n'
+            '  printf \'{"locks":{"nodes":{"nixpkgs-server-packages":{"locked":{"rev":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}}}}\n\'\n'
+            'elif [[ "$1" == "build" ]]; then\n'
             "  printf '%s\\n' \"$TEST_CANDIDATE\"\n"
             "else exit 90; fi\n",
             encoding="utf-8",
@@ -78,7 +78,7 @@ class StablePackageUpdateTests(unittest.TestCase):
         fake_nix.chmod(0o755)
         fake_rebuild = self.bin / "nixos-rebuild"
         fake_rebuild.write_text(
-            "#!/usr/bin/env bash\nprintf '%s\\n' \"$*\" >> \"$TEST_REBUILD_LOG\"\n",
+            '#!/usr/bin/env bash\nprintf \'%s\\n\' "$*" >> "$TEST_REBUILD_LOG"\n',
             encoding="utf-8",
         )
         fake_rebuild.chmod(0o755)
