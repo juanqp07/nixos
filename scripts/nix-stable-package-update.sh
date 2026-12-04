@@ -87,10 +87,6 @@ CANDIDATE="$("$NIX_BIN" build \
 [[ "$CANDIDATE" == "$STORE_PREFIX/"* && -d "$CANDIDATE" ]] ||
   fail_update "Nix no devolvió una clausura de sistema válida."
 
-if [[ "$CANDIDATE" == "$CURRENT_PATH" ]]; then
-  skip_update "La revisión estable no introduce cambios nuevos en esta generación."
-fi
-
 for component in kernel kernel-modules initrd systemd; do
   [[ -e "$BOOTED_PATH/$component" && -e "$CANDIDATE/$component" ]] ||
     fail_update "No se pudo comparar el componente protegido: $component."
@@ -102,6 +98,10 @@ for component in kernel kernel-modules initrd systemd; do
     skip_update "La actualización cambia $component. No se aplica ningún paquete; requiere revisión y despliegue manual."
   fi
 done
+
+if [[ "$CANDIDATE" == "$CURRENT_PATH" ]]; then
+  skip_update "La revisión estable no introduce cambios nuevos en esta generación."
+fi
 
 [[ "$(readlink -f "$CURRENT_SYSTEM")" == "$(readlink -f "$SELECTED_SYSTEM")" ]] ||
   skip_update "Apareció una generación preparada durante la construcción."
