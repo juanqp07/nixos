@@ -4,7 +4,7 @@
 
 set -Eeuo pipefail
 
-HOST="$(hostname -s)"
+HOST="${NIXOS_UPDATE_HOST:-$(hostname -s)}"
 case "$HOST" in
   atlas | pico) ;;
   *)
