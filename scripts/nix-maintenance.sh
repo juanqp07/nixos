@@ -170,7 +170,7 @@ if [[ "${NIXOS_AUTO_PACKAGE_UPDATE:-no}" == "yes" ]]; then
   )
 elif [[ "$HOST" == "atlas" || "$HOST" == "pico" ]] &&
   [[ -f "$STABLE_UPDATE_STATE/applied-nixpkgs-rev" && -f "$STABLE_UPDATE_STATE/applied-home-manager-rev" &&
-     -f "$STABLE_UPDATE_STATE/baseline-lock-nixpkgs-rev" && -f "$STABLE_UPDATE_STATE/baseline-lock-home-manager-rev" ]]; then
+    -f "$STABLE_UPDATE_STATE/baseline-lock-nixpkgs-rev" && -f "$STABLE_UPDATE_STATE/baseline-lock-home-manager-rev" ]]; then
   local_lock_nixpkgs="$(jq -er '.nodes["nixpkgs-stable"].locked.rev' flake.lock)"
   local_lock_home_manager="$(jq -er '.nodes["home-manager-stable"].locked.rev' flake.lock)"
   if [[ "$local_lock_nixpkgs" == "$(<"$STABLE_UPDATE_STATE/baseline-lock-nixpkgs-rev")" &&
