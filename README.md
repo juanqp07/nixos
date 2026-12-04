@@ -202,7 +202,7 @@ para mantenimiento), `palco-estado` (diagnóstico BT + audio).
    sudo nixos-rebuild switch --flake .#elytra
    ```
 
-Atlas y Pico usan NixOS 26.11 estable. Un temporizador diario consulta el input independiente `nixpkgs-server-packages` y aplica paquetes estables sin hacer `git pull` ni modificar `flake.lock`. Antes de aplicar, construye la generación completa y comprueba que kernel, módulos, initrd y systemd no cambian. Si alguno cambia, omite la actualización para revisión manual. Kernel, systemd, Nix y Docker Engine permanecen fijados al input estable revisado; no se reinicia automáticamente. Consulta [docs/server-package-updates.md](docs/server-package-updates.md) para diagnóstico y comportamiento detallado. Los cambios de configuración e infraestructura siguen pasando por PR y `nix-maintain` en modo `boot`.
+Atlas y Pico usan NixOS 26.11 estable. La primera activación de esta política requiere desplegar la nueva configuración una vez en cada servidor y reiniciar manualmente si la migración modifica componentes de arranque. Después, un temporizador diario consulta el input independiente `nixpkgs-server-packages` y aplica paquetes estables sin hacer `git pull` ni modificar `flake.lock`. Antes de aplicar, construye la generación completa y comprueba que kernel, módulos, initrd y systemd no cambian. Si alguno cambia, omite la actualización para revisión manual. Kernel, systemd, Nix y Docker Engine permanecen fijados al input estable revisado; no se reinicia automáticamente. Consulta [docs/server-package-updates.md](docs/server-package-updates.md) para diagnóstico y comportamiento detallado. Los cambios de configuración e infraestructura siguen pasando por PR y `nix-maintain` en modo `boot`.
 ---
 
 ## 🧹 Mantenimiento y Limpieza
