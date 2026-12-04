@@ -1,13 +1,14 @@
-{ config, lib, pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 
 let
   # The two 24/7 servers are deliberately staggered to avoid competing for
   # binary-cache bandwidth and build resources.
-  schedule =
-    if config.networking.hostName == "atlas" then
-      "*-*-* 04:00:00"
-    else
-      "*-*-* 05:30:00";
+  schedule = if config.networking.hostName == "atlas" then "*-*-* 04:00:00" else "*-*-* 05:30:00";
 in
 {
   # Disable the stock updater: it would prepare an unguarded generation.
