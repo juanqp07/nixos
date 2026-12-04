@@ -11,13 +11,13 @@ printf '| Servidor | Resultado | Componentes que cambian |\n'
 printf '|---|---|---|\n'
 
 for host in atlas pico; do
-  if ! base_system="$(nix build --no-link --print-out-paths --show-trace \
+  if ! base_system="$(nix build --no-link --print-out-paths --show-trace --no-write-lock-file \
     "$BASE_FLAKE#nixosConfigurations.$host.config.system.build.toplevel")"; then
     printf '| %s | **Indeterminado** | No se pudo construir la configuración base |\n' "$host"
     continue
   fi
 
-  if ! candidate_system="$(nix build --no-link --print-out-paths --show-trace \
+  if ! candidate_system="$(nix build --no-link --print-out-paths --show-trace --no-write-lock-file \
     "$CANDIDATE_FLAKE#nixosConfigurations.$host.config.system.build.toplevel")"; then
     printf '| %s | **Indeterminado** | No se pudo construir la configuración candidata |\n' "$host"
     continue
