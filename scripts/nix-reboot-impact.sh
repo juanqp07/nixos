@@ -84,6 +84,9 @@ for host in atlas pico; do
   compare_component "$host" "firewall custom commands" "config.networking.firewall.extraCommands" raw manual
   compare_component "$host" "firewall cleanup commands" "config.networking.firewall.extraStopCommands" raw manual
   compare_component "$host" "nftables enablement" "config.networking.nftables.enable" raw manual
+  compare_component "$host" "Docker daemon settings" "config.virtualisation.docker.daemon.settings" json manual
+  compare_component "$host" "filesystem declarations" "config.fileSystems" json manual
+  compare_component "$host" "swap declarations" "config.swapDevices" json manual
 
   case "$host" in
   atlas)
