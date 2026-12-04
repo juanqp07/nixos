@@ -47,11 +47,6 @@
   services = {
     irqbalance.enable = true;
 
-    journald.extraConfig = ''
-      SystemMaxUse=1G
-      MaxRetentionSec=2week
-    '';
-
     netbird.enable = true;
 
     thermald.enable = true;
@@ -59,6 +54,11 @@
     smartd.enable = true;
     # TRIM semanal para el NVMe (desktops y titan ya lo tienen).
     fstrim.enable = true;
+  };
+
+  services.journald.settings.Journal = {
+    SystemMaxUse = "1G";
+    MaxRetentionSec = "2week";
   };
 
   # Prioriza los servicios Docker permanentes frente a compilaciones del sistema.
