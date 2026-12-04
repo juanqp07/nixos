@@ -9,6 +9,7 @@
 
   imports = [ ./hardware-configuration.nix ];
   networking.hostName = "titan";
+  nixpkgs.config.allowUnfree = true;
 
   # La torre tiene más margen térmico y 32 GiB; permite paralelismo moderado sin saturar sus 12 hilos.
   nix.settings = {
