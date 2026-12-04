@@ -6,7 +6,7 @@ CANDIDATE_FLAKE="$(cd -- "${2:?Usage: nix-update-reboot-report.sh <base-flake-di
 COMPONENTS=(kernel kernel-modules initrd systemd)
 
 printf '## Informe de reinicio\n\n'
-printf 'Comparación de las clausuras NixOS completas de \`main\` y de esta actualización.\n\n'
+printf 'Comparación de las clausuras NixOS completas de `main` y de esta actualización.\n\n'
 printf '| Servidor | Resultado | Componentes que cambian |\n'
 printf '|---|---|---|\n'
 
