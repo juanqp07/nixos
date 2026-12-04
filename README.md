@@ -86,7 +86,7 @@ El cliente estándar `rustdesk-flutter` de Nixpkgs se instala en Elytra y Titan 
 Home Manager está integrado como módulo de NixOS: los cambios del entorno personal se aplican junto con `nixos-rebuild switch`.
 
 - `elytra`, `titan` y `palco` utilizan Home Manager `master`, siguiendo `nixpkgs-unstable`.
-- `atlas` y `pico` utilizan `release-26.05`, siguiendo `nixpkgs-stable`.
+- `atlas` y `pico` utilizan `release-26.11`, siguiendo `nixpkgs-stable`.
 - Las preferencias comunes de Fish y los alias personales se mantienen en `home/juan/`; Fastfetch solo se carga en los equipos de escritorio.
 - Hardware, servicios, permisos, aplicaciones de sistema y configuración de Plasma continúan en los módulos de NixOS.
 
@@ -202,7 +202,7 @@ para mantenimiento), `palco-estado` (diagnóstico BT + audio).
    sudo nixos-rebuild switch --flake .#elytra
    ```
 
-Los hosts `atlas` y `pico` tienen `system.autoUpgrade` activado con `operation = "boot"`: se prepara una generación nueva usando las revisiones fijadas en `flake.lock`, pero no se activa en caliente ni se reinicia automáticamente. El flake apunta a `path:/home/juan/nixos`: el timer no ejecuta `git pull` ni sincroniza ese checkout con GitHub. Actualiza la copia local de forma explícita y revisada antes de esperar una nueva generación. Comprueba los registros con `journalctl -u nixos-upgrade.service` y mantén copias de seguridad de los datos persistentes.
+Atlas y Pico usan NixOS 26.11 estable. Un temporizador diario consulta el input independiente `nixpkgs-server-packages` y aplica paquetes estables sin hacer `git pull` ni modificar `flake.lock`. Antes de aplicar, construye la generación completa y comprueba que kernel, módulos, initrd y systemd no cambian. Si alguno cambia, omite la actualización para revisión manual. Kernel, systemd, Nix y Docker Engine permanecen fijados al input estable revisado; no se reinicia automáticamente. Consulta [docs/server-package-updates.md](docs/server-package-updates.md) para diagnóstico y comportamiento detallado. Los cambios de configuración e infraestructura siguen pasando por PR y `nix-maintain` en modo `boot`.
 ---
 
 ## 🧹 Mantenimiento y Limpieza
@@ -234,7 +234,7 @@ La configuración de Fortnite / Easy Anti-Cheat Linux v2 de Elytra y Titan, incl
 
 ## 🔄 Actualización controlada de dependencias
 
-El workflow `Update Flake inputs and container digests` revisa semanalmente los inputs de `flake.lock` y fija mediante SHA-256 las imágenes OCI declaradas en los módulos de Atlas y Pico. Cuando encuentra cambios, abre o actualiza una PR y solicita la validación completa de los cinco hosts. No despliega cambios automáticamente. Consulta [docs/dependency-updates.md](docs/dependency-updates.md) para ejecutarlo manualmente y revisar los cambios.
+El workflow `Update Flake inputs and container digests` revisa diariamente los inputs de `flake.lock` y fija mediante SHA-256 las imágenes OCI declaradas en los módulos de Atlas y Pico. Cuando encuentra cambios, abre o actualiza una PR, valida los cinco hosts e incorpora un informe de reinicio para Atlas y Pico comparando kernel, módulos, initrd y systemd. No despliega cambios automáticamente. Consulta [docs/dependency-updates.md](docs/dependency-updates.md) y [docs/server-package-updates.md](docs/server-package-updates.md).
 
 El workflow `Update Arcane Manager and Agent` comprueba diariamente las releases estables y prepara una única PR con ambos digests, siempre en la misma versión principal. No despliega automáticamente. Tras fusionarla, Atlas y Pico preparan sus generaciones con `nix-maintain`; se reinicia primero Atlas y, tras verificar la versión del Manager, Pico. El agente v3 inicia conexiones salientes hacia Atlas por TCP/3552; no escucha ni publica TCP/3553. Consulta [docs/arcane-updates.md](docs/arcane-updates.md), [docs/dependency-updates.md](docs/dependency-updates.md) y [docs/arcane-v3-pico.md](docs/arcane-v3-pico.md).
 
