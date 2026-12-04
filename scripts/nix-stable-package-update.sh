@@ -16,6 +16,7 @@ esac
 FLAKE_DIR="${NIXOS_FLAKE_DIR:-/home/juan/nixos}"
 PACKAGES_REF="${NIXOS_SERVER_PACKAGES_REF:-github:NixOS/nixpkgs/nixos-26.11}"
 BOOTED_SYSTEM="${NIXOS_BOOTED_SYSTEM:-/run/booted-system}"
+CURRENT_SYSTEM="${NIXOS_CURRENT_SYSTEM:-/run/current-system}"
 SELECTED_SYSTEM="${NIXOS_SELECTED_SYSTEM:-/nix/var/nix/profiles/system}"
 LOCK_FILE="${NIXOS_UPDATE_LOCK_FILE:-/run/lock/nixos-stable-package-update.lock}"
 NIX_BIN="${NIXOS_NIX_BIN:-nix}"
@@ -38,18 +39,22 @@ fail_update() {
 [[ -d "$FLAKE_DIR/.git" && -f "$FLAKE_DIR/flake.nix" ]] ||
   fail_update "No se encuentra el checkout Git esperado en $FLAKE_DIR."
 
-if [[ -n "$(git -C "$FLAKE_DIR" status --porcelain)" ]]; then
+if [[ -n "$(git -c safe.directory="$FLAKE_DIR" -C "$FLAKE_DIR" status --porcelain)" ]]; then
   skip_update "El checkout local tiene cambios o archivos sin seguimiento; no se usa una configuración ambigua."
 fi
 
-[[ -e "$BOOTED_SYSTEM" && -e "$SELECTED_SYSTEM" ]] ||
-  fail_update "No se puede identificar la generación arrancada y la seleccionada."
+[[ -e "$BOOTED_SYSTEM" && -e "$CURRENT_SYSTEM" && -e "$SELECTED_SYSTEM" ]] ||
+  fail_update "No se puede identificar la generación arrancada, en ejecución y seleccionada."
 
 BOOTED_PATH="$(readlink -f "$BOOTED_SYSTEM")"
+CURRENT_PATH="$(readlink -f "$CURRENT_SYSTEM")"
 SELECTED_PATH="$(readlink -f "$SELECTED_SYSTEM")"
 
-[[ "$BOOTED_PATH" == "$SELECTED_PATH" ]] ||
-  skip_update "Hay una generación manual pendiente de reinicio; se conserva sin sobrescribirla."
+# A package-only switch changes current-system and the selected profile but
+# does not reboot, so booted-system may legitimately remain on an older path.
+# A manual nixos-rebuild boot, in contrast, changes the selected profile only.
+[[ "$CURRENT_PATH" == "$SELECTED_PATH" ]] ||
+  skip_update "Hay una generación preparada para el próximo arranque; se conserva sin sobrescribirla."
 
 mkdir -p "$(dirname "$LOCK_FILE")"
 exec 9>"$LOCK_FILE"
@@ -81,6 +86,10 @@ CANDIDATE="$("$NIX_BIN" build \
 [[ "$CANDIDATE" == /nix/store/* && -d "$CANDIDATE" ]] ||
   fail_update "Nix no devolvió una clausura de sistema válida."
 
+if [[ "$CANDIDATE" == "$CURRENT_PATH" ]]; then
+  skip_update "La revisión estable no introduce cambios nuevos en esta generación."
+fi
+
 for component in kernel kernel-modules initrd systemd; do
   [[ -e "$BOOTED_PATH/$component" && -e "$CANDIDATE/$component" ]] ||
     fail_update "No se pudo comparar el componente protegido: $component."
@@ -93,8 +102,8 @@ for component in kernel kernel-modules initrd systemd; do
   fi
 done
 
-[[ "$(readlink -f "$BOOTED_SYSTEM")" == "$(readlink -f "$SELECTED_SYSTEM")" ]] ||
-  skip_update "Apareció una generación pendiente durante la construcción."
+[[ "$(readlink -f "$CURRENT_SYSTEM")" == "$(readlink -f "$SELECTED_SYSTEM")" ]] ||
+  skip_update "Apareció una generación preparada durante la construcción."
 
 log "Los componentes protegidos no cambian; aplicando paquetes estables."
 "$REBUILD_BIN" switch \
