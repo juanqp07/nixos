@@ -66,6 +66,7 @@ class StablePackageUpdateTests(unittest.TestCase):
         self.env.update({
             "PATH": f"{self.bin}{os.pathsep}{self.env['PATH']}",
             "NIXOS_FLAKE_DIR": str(self.flake),
+            "NIXOS_UPDATE_HOST": "atlas",
             "NIXOS_BOOTED_SYSTEM": str(self.booted),
             "NIXOS_SELECTED_SYSTEM": str(self.selected),
             "NIXOS_UPDATE_LOCK_FILE": str(self.root / "update.lock"),
