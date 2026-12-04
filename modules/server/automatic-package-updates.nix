@@ -36,6 +36,7 @@ in
       updatedPkgs.jq
       updatedPkgs.util-linux
       updatedPkgs.coreutils
+      updatedPkgs.inetutils
     ];
 
     environment = {
