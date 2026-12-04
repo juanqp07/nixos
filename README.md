@@ -86,7 +86,7 @@ El cliente estándar `rustdesk-flutter` de Nixpkgs se instala en Elytra y Titan 
 Home Manager está integrado como módulo de NixOS: los cambios del entorno personal se aplican junto con `nixos-rebuild switch`.
 
 - `elytra`, `titan` y `palco` utilizan Home Manager `master`, siguiendo `nixpkgs-unstable`.
-- `atlas` y `pico` utilizan `release-26.05`, siguiendo `nixpkgs-stable`.
+- `atlas` y `pico` utilizan `release-26.11`, siguiendo `nixpkgs-stable` 26.11. `home.stateVersion` se conserva en 26.05 para evitar migraciones implícitas.
 - Las preferencias comunes de Fish y los alias personales se mantienen en `home/juan/`; Fastfetch solo se carga en los equipos de escritorio.
 - Hardware, servicios, permisos, aplicaciones de sistema y configuración de Plasma continúan en los módulos de NixOS.
 
