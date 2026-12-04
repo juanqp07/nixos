@@ -18,6 +18,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: feat/nixos-stable-auto-package-updates
+          fetch-depth: 0
 
       - name: Install Nix
         uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
@@ -38,4 +39,12 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add flake.lock
           git commit -m "chore(nix): lock NixOS 26.11 stable inputs"
-          git push origin HEAD:feat/nixos-stable-auto-package-updates
+
+          # Other files can be committed to this branch while Nix resolves
+          # inputs. Rebase the lock-only commit on the latest branch head and
+          # use a lease so no concurrent change can be overwritten.
+          branch="feat/nixos-stable-auto-package-updates"
+          git fetch origin "$branch"
+          git rebase "origin/$branch"
+          expected="$(git rev-parse "origin/$branch")"
+          git push --force-with-lease="refs/heads/$branch:$expected" origin "HEAD:refs/heads/$branch"
