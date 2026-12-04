@@ -1053,7 +1053,7 @@ record_manual_server_approval() {
 
   case "$APPLY_RESULT" in
   "Configuración aplicada" | "Preparada para el próximo arranque")
-    mkdir -p "$STABLE_UPDATE_STATE"
+    sudo install -d -o juan -g users -m 2770 "$STABLE_UPDATE_STATE"
     local current_nixpkgs current_home_manager
     current_nixpkgs="$(jq -er '.nodes["nixpkgs-stable"].locked.rev' flake.lock)" ||
       die "No se pudo registrar la revisión estable aprobada de Nixpkgs."
