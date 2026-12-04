@@ -20,7 +20,14 @@ class StablePackageUpdateTests(unittest.TestCase):
         (self.flake / "flake.nix").write_text("{}\n", encoding="utf-8")
         subprocess.run(["git", "init", "-q", str(self.flake)], check=True)
         subprocess.run(
-            ["git", "-C", str(self.flake), "config", "user.email", "test@example.invalid"],
+            [
+                "git",
+                "-C",
+                str(self.flake),
+                "config",
+                "user.email",
+                "test@example.invalid",
+            ],
             check=True,
         )
         subprocess.run(
