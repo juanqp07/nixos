@@ -37,8 +37,10 @@ class StablePackageUpdateTests(unittest.TestCase):
             (self.candidate / component).symlink_to(target)
 
         self.booted = self.root / "booted-system"
+        self.current = self.root / "current-system"
         self.selected = self.root / "selected-system"
         self.booted.symlink_to(self.old)
+        self.current.symlink_to(self.old)
         self.selected.symlink_to(self.old)
 
         self.bin = self.root / "bin"
@@ -68,6 +70,7 @@ class StablePackageUpdateTests(unittest.TestCase):
             "NIXOS_FLAKE_DIR": str(self.flake),
             "NIXOS_UPDATE_HOST": "atlas",
             "NIXOS_BOOTED_SYSTEM": str(self.booted),
+            "NIXOS_CURRENT_SYSTEM": str(self.current),
             "NIXOS_SELECTED_SYSTEM": str(self.selected),
             "NIXOS_UPDATE_LOCK_FILE": str(self.root / "update.lock"),
             "NIXOS_NIX_BIN": str(fake_nix),
@@ -93,6 +96,27 @@ class StablePackageUpdateTests(unittest.TestCase):
         self.assertIn("switch", rebuild)
         self.assertIn("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", rebuild)
 
+    def test_skips_noop_when_candidate_is_already_running(self):
+        self.env["TEST_CANDIDATE"] = str(self.old)
+
+        result = self.run_updater()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("no introduce cambios nuevos", result.stdout)
+        self.assertFalse(self.rebuild_log.exists())
+
+    def test_allows_next_update_after_switch_without_reboot(self):
+        self.booted.unlink()
+        self.booted.symlink_to(self.old)
+        self.current.unlink()
+        self.current.symlink_to(self.candidate)
+        self.selected.unlink()
+        self.selected.symlink_to(self.candidate)
+
+        # The booted generation is old but kernel/systemd paths remain equal.
+        result = self.run_updater()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("switch", self.rebuild_log.read_text(encoding="utf-8"))
+
     def test_skips_update_when_kernel_changes(self):
         new_kernel = self.targets / "kernel-new"
         new_kernel.write_text("new kernel", encoding="utf-8")
@@ -112,7 +136,7 @@ class StablePackageUpdateTests(unittest.TestCase):
 
         result = self.run_updater()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("pendiente de reinicio", result.stdout)
+        self.assertIn("próximo arranque", result.stdout)
         self.assertFalse(self.rebuild_log.exists())
 
     def test_does_not_apply_when_component_cannot_be_compared(self):
