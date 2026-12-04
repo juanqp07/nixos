@@ -145,7 +145,7 @@ need_command() {
   command -v "$1" >/dev/null 2>&1 || die "No se encuentra el comando requerido: $1"
 }
 
-for command in nix git sudo mktemp tail sed date sleep cat env cp diff readlink basename df; do
+for command in nix git sudo mktemp tail sed date sleep cat env cp diff readlink basename df jq flock; do
   need_command "$command"
 done
 
@@ -153,6 +153,43 @@ HOST="$(hostname -s)"
 [[ -n "$HOST" ]] || die "No se pudo detectar el hostname."
 if [[ "$HOST" == "atlas" || "$HOST" == "pico" ]]; then
   need_command python3
+fi
+
+# Auto package updates pass exact, immutable revisions after their safety gate.
+# Manual maintenance reuses the last safely applied revisions when flake.lock
+# has not advanced, preventing a routine nix-maintain from downgrading packages.
+NIX_STABLE_INPUT_ARGS=()
+STABLE_UPDATE_STATE="/var/lib/nixos-stable-update"
+if [[ "${NIXOS_AUTO_PACKAGE_UPDATE:-no}" == "yes" ]]; then
+  for rev in "${NIXOS_AUTO_NIXPKGS_REV:-}" "${NIXOS_AUTO_HOME_MANAGER_REV:-}"; do
+    [[ "$rev" =~ ^[0-9a-f]{40}$ ]] || die "Revisiones estables automáticas no válidas."
+  done
+  NIX_STABLE_INPUT_ARGS=(
+    --override-input nixpkgs-stable "github:NixOS/nixpkgs/${NIXOS_AUTO_NIXPKGS_REV}"
+    --override-input home-manager-stable "github:nix-community/home-manager/${NIXOS_AUTO_HOME_MANAGER_REV}"
+  )
+elif [[ "$HOST" == "atlas" || "$HOST" == "pico" ]] &&
+  [[ -f "$STABLE_UPDATE_STATE/applied-nixpkgs-rev" && -f "$STABLE_UPDATE_STATE/applied-home-manager-rev" &&
+     -f "$STABLE_UPDATE_STATE/baseline-lock-nixpkgs-rev" && -f "$STABLE_UPDATE_STATE/baseline-lock-home-manager-rev" ]]; then
+  local_lock_nixpkgs="$(jq -er '.nodes["nixpkgs-stable"].locked.rev' flake.lock)"
+  local_lock_home_manager="$(jq -er '.nodes["home-manager-stable"].locked.rev' flake.lock)"
+  if [[ "$local_lock_nixpkgs" == "$(<"$STABLE_UPDATE_STATE/baseline-lock-nixpkgs-rev")" &&
+        "$local_lock_home_manager" == "$(<"$STABLE_UPDATE_STATE/baseline-lock-home-manager-rev")" ]]; then
+    applied_nixpkgs="$(<"$STABLE_UPDATE_STATE/applied-nixpkgs-rev")"
+    applied_home_manager="$(<"$STABLE_UPDATE_STATE/applied-home-manager-rev")"
+    [[ "$applied_nixpkgs" =~ ^[0-9a-f]{40}$ && "$applied_home_manager" =~ ^[0-9a-f]{40}$ ]] ||
+      die "El estado de las revisiones estables aplicadas no es válido."
+    NIX_STABLE_INPUT_ARGS=(
+      --override-input nixpkgs-stable "github:NixOS/nixpkgs/$applied_nixpkgs"
+      --override-input home-manager-stable "github:nix-community/home-manager/$applied_home_manager"
+    )
+  fi
+fi
+
+if [[ "${NIXOS_MAINTENANCE_LOCK_HELD:-no}" != "yes" ]]; then
+  mkdir -p /run/lock
+  exec 9>/run/lock/nixos-maintenance.lock
+  flock -n 9 || die "Ya hay otra tarea de mantenimiento NixOS en curso."
 fi
 
 # El spinner se pinta en stderr para no contaminar salidas capturadas.
@@ -654,7 +691,7 @@ show_final_system_state() {
 }
 
 if ! run_step "Validando la configuración de $HOST" \
-  nix eval --no-write-lock-file --raw ".#nixosConfigurations.$HOST.config.networking.hostName"; then
+  nix eval --no-write-lock-file "${NIX_STABLE_INPUT_ARGS[@]}" --raw ".#nixosConfigurations.$HOST.config.networking.hostName"; then
   die "El host '$HOST' no existe o no se puede evaluar en flake.nix."
 fi
 
@@ -662,7 +699,7 @@ get_operation() {
   local operation
   operation="$(run_step_capture \
     "Consultando la estrategia de actualización de $HOST" \
-    nix eval --no-write-lock-file --raw ".#nixosConfigurations.$HOST.config.system.autoUpgrade.operation")" ||
+    nix eval --no-write-lock-file "${NIX_STABLE_INPUT_ARGS[@]}" --raw ".#nixosConfigurations.$HOST.config.system.autoUpgrade.operation")" ||
     die "No se pudo consultar la estrategia de actualización de $HOST."
   case "$operation" in
   switch | boot) printf '%s' "$operation" ;;
@@ -671,7 +708,11 @@ get_operation() {
 }
 
 # NixOS usa switch por defecto si no se declara otra operación.
-OPERATION="$(get_operation)"
+if [[ "${NIXOS_AUTO_PACKAGE_UPDATE:-no}" == "yes" ]]; then
+  OPERATION="switch"
+else
+  OPERATION="$(get_operation)"
+fi
 
 confirm() {
   local prompt="$1"
@@ -707,7 +748,7 @@ get_gc_args() {
 
   gc_options="$(run_step_capture \
     "Consultando la política de limpieza de $HOST" \
-    nix eval --no-write-lock-file --raw ".#nixosConfigurations.$HOST.config.nix.gc.options")" ||
+    nix eval --no-write-lock-file "${NIX_STABLE_INPUT_ARGS[@]}" --raw ".#nixosConfigurations.$HOST.config.nix.gc.options")" ||
     die "No se pudo consultar la política de limpieza de $HOST."
 
   # Solo se acepta la política de retención declarada para este repositorio.
@@ -760,6 +801,7 @@ build_and_show() {
 
   run_step_show "Construyendo la clausura completa de $HOST" \
     sudo nix build --show-trace --print-build-logs --no-write-lock-file \
+    "${NIX_STABLE_INPUT_ARGS[@]}" \
     --out-link "$BUILD_OUT_LINK" \
     ".#nixosConfigurations.$HOST.config.system.build.toplevel"
 
@@ -774,7 +816,7 @@ build_and_show() {
   show_closure_sizes
 
   run_step_show "Comprobando la activación sin aplicar cambios" \
-    sudo nixos-rebuild dry-activate --no-write-lock-file --flake ".#$HOST"
+    sudo nixos-rebuild dry-activate "${NIX_STABLE_INPUT_ARGS[@]}" --no-write-lock-file --flake ".#$HOST"
   note "La generación está construida y validada; todavía no se ha aplicado."
 }
 
@@ -782,10 +824,15 @@ refresh_reboot_status() {
   local description="$1"
   local strict="${2:-no}"
   local detected=""
+  local -a reboot_check_env=()
+
+  if [[ "${NIXOS_AUTO_PACKAGE_UPDATE:-no}" == "yes" ]]; then
+    reboot_check_env=(NIX_REBOOT_CHECK_OPERATION=switch)
+  fi
 
   if detected="$(run_step_capture \
     "$description" \
-    env NIX_MAINTENANCE_CONTEXT=yes bash "$SCRIPT_DIR/nix-reboot-check.sh" --machine-readable)"; then
+    env "${reboot_check_env[@]}" NIX_MAINTENANCE_CONTEXT=yes bash "$SCRIPT_DIR/nix-reboot-check.sh" --machine-readable)"; then
     case "$detected" in
     required | not-required | unknown) REBOOT_STATUS="$detected" ;;
     *) REBOOT_STATUS=unknown ;;
@@ -796,6 +843,9 @@ refresh_reboot_status() {
 
   case "$REBOOT_STATUS" in
   required)
+    if [[ "${NIXOS_AUTO_PACKAGE_UPDATE:-no}" == "yes" ]]; then
+      rm -f -- "$STABLE_UPDATE_STATE/live-applied-generation"
+    fi
     term_warning "Reinicio necesario: hay una generación preparada o componentes de arranque diferentes."
     ;;
   not-required)
@@ -816,11 +866,16 @@ apply_generation() {
   backup_arcane_before_apply
   case "$OPERATION" in
   switch)
-    run_step_show "Aplicando la configuración ahora" sudo nixos-rebuild switch --no-write-lock-file --flake ".#$HOST"
+    run_step_show "Aplicando la configuración ahora" sudo nixos-rebuild switch "${NIX_STABLE_INPUT_ARGS[@]}" --no-write-lock-file --flake ".#$HOST"
     APPLY_RESULT="Configuración aplicada"
+    if [[ "${NIXOS_AUTO_PACKAGE_UPDATE:-no}" == "yes" ]]; then
+      mkdir -p "$STABLE_UPDATE_STATE"
+      readlink -f /nix/var/nix/profiles/system >"$STABLE_UPDATE_STATE/live-applied-generation"
+      chmod 0600 "$STABLE_UPDATE_STATE/live-applied-generation"
+    fi
     ;;
   boot)
-    run_step_show "Preparando la configuración para el próximo arranque" sudo nixos-rebuild boot --no-write-lock-file --flake ".#$HOST"
+    run_step_show "Preparando la configuración para el próximo arranque" sudo nixos-rebuild boot "${NIX_STABLE_INPUT_ARGS[@]}" --no-write-lock-file --flake ".#$HOST"
     APPLY_RESULT="Preparada para el próximo arranque"
     ;;
   esac
@@ -905,7 +960,7 @@ backup_arcane_before_apply() {
 
   desired_image="$(run_step_capture \
     "Consultando la imagen declarada para $container" \
-    nix eval --no-write-lock-file --raw \
+    nix eval --no-write-lock-file "${NIX_STABLE_INPUT_ARGS[@]}" --raw \
     ".#nixosConfigurations.$HOST.config.virtualisation.oci-containers.containers.$image_attribute.image")" ||
     die "No se pudo consultar la imagen declarada de $container."
 
@@ -936,6 +991,10 @@ backup_arcane_before_apply() {
 run_update() {
   local update_inputs="${1:-no}"
 
+  if [[ "$update_inputs" == "yes" && ( "$HOST" == "atlas" || "$HOST" == "pico" ) ]]; then
+    die "Atlas y Pico solo actualizan inputs mediante PR en GitHub. Ejecuta nix-maintain para aplicar el lockfile revisado; no ejecutes nix-update en el servidor."
+  fi
+
   if [[ "$update_inputs" == "yes" ]]; then
     section "02" "ACTUALIZACIONES" "Sincronizando las entradas del flake"
     check_lock_clean
@@ -955,13 +1014,18 @@ run_update() {
   if [[ "$update_inputs" == "yes" ]]; then
     cp -- "$FLAKE_DIR/flake.lock" "$LOCK_SNAPSHOT"
     run_step_show "Actualizando las versiones de los inputs" nix flake update
+    NIX_STABLE_INPUT_ARGS=()
     show_flake_input_changes
   else
     term_skip "Actualización de inputs omitida; se utilizarán las versiones fijadas en flake.lock."
   fi
 
-  # Actualiza la estrategia según la configuración resultante.
-  OPERATION="$(get_operation)"
+  # Los paquetes automáticos pueden usar switch solo tras pasar el control crítico.
+  if [[ "${NIXOS_AUTO_PACKAGE_UPDATE:-no}" == "yes" ]]; then
+    OPERATION="switch"
+  else
+    OPERATION="$(get_operation)"
+  fi
 }
 
 run_build_apply() {
@@ -981,6 +1045,36 @@ run_build_apply() {
     APPLY_RESULT="Aplicación cancelada"
     warning "Aplicación cancelada. El sistema sigue usando la generación anterior."
   fi
+}
+
+record_manual_server_approval() {
+  [[ "$HOST" == "atlas" || "$HOST" == "pico" ]] || return 0
+  [[ "${NIXOS_AUTO_PACKAGE_UPDATE:-no}" != "yes" ]] || return 0
+
+  case "$APPLY_RESULT" in
+    "Configuración aplicada" | "Preparada para el próximo arranque")
+      mkdir -p "$STABLE_UPDATE_STATE"
+      local current_nixpkgs current_home_manager
+      current_nixpkgs="$(jq -er '.nodes["nixpkgs-stable"].locked.rev' flake.lock)" ||
+        die "No se pudo registrar la revisión estable aprobada de Nixpkgs."
+      current_home_manager="$(jq -er '.nodes["home-manager-stable"].locked.rev' flake.lock)" ||
+        die "No se pudo registrar la revisión estable aprobada de Home Manager."
+
+      # A reviewed lockfile change starts a new baseline. Otherwise retain the
+      # newer package revisions already applied automatically.
+      if [[ -f "$STABLE_UPDATE_STATE/baseline-lock-nixpkgs-rev" &&
+            "$current_nixpkgs" != "$(<"$STABLE_UPDATE_STATE/baseline-lock-nixpkgs-rev")" ]] ||
+         [[ -f "$STABLE_UPDATE_STATE/baseline-lock-home-manager-rev" &&
+            "$current_home_manager" != "$(<"$STABLE_UPDATE_STATE/baseline-lock-home-manager-rev")" ]]; then
+        rm -f -- "$STABLE_UPDATE_STATE/applied-nixpkgs-rev" \
+          "$STABLE_UPDATE_STATE/applied-home-manager-rev" \
+          "$STABLE_UPDATE_STATE/baseline-lock-nixpkgs-rev" \
+          "$STABLE_UPDATE_STATE/baseline-lock-home-manager-rev"
+      fi
+      git rev-parse HEAD >"$STABLE_UPDATE_STATE/approved-config-rev"
+      chmod 0600 "$STABLE_UPDATE_STATE/approved-config-rev"
+      ;;
+  esac
 }
 
 run_maintenance() {
@@ -1012,6 +1106,7 @@ run_maintenance() {
   esac
   APPLY_RESULT="Sin aplicar"
   run_build_apply "$automatic" yes
+  record_manual_server_approval
 
   case "$APPLY_RESULT" in
   "Configuración aplicada")
@@ -1077,6 +1172,7 @@ update)
   banner "MODO INTERACTIVO · actualizar y revisar antes de aplicar"
   run_update yes
   run_build_apply no no
+  record_manual_server_approval
   ;;
 apply)
   [[ "$#" -eq 1 ]] || {
@@ -1091,6 +1187,7 @@ apply)
   banner "MODO INTERACTIVO · versiones fijadas en flake.lock"
   note "No se actualizarán los inputs."
   run_build_apply no no
+  record_manual_server_approval
   ;;
 clean)
   shift

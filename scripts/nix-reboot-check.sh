@@ -66,16 +66,31 @@ report_unknown() {
 [[ -e "$BOOTED" ]] || report_unknown "No se puede identificar el sistema que está arrancado." 1
 [[ -e "$NEXT" ]] || report_unknown "No se puede identificar la generación seleccionada." 1
 
-if ! OPERATION="$(nix eval --no-write-lock-file --raw ".#nixosConfigurations.$HOST.config.system.autoUpgrade.operation" 2>/dev/null)"; then
+if [[ -n "${NIX_REBOOT_CHECK_OPERATION:-}" ]]; then
+  OPERATION="$NIX_REBOOT_CHECK_OPERATION"
+elif ! OPERATION="$(nix eval --no-write-lock-file --raw ".#nixosConfigurations.$HOST.config.system.autoUpgrade.operation" 2>/dev/null)"; then
   report_unknown "No se pudo consultar la estrategia de actualización del host." 2
 fi
 
-if [[ "$OPERATION" == "boot" ]]; then
-  if [[ "$(readlink -f "$BOOTED")" != "$(readlink -f "$NEXT")" ]]; then
-    report_required "Reinicio pendiente: hay una nueva generación preparada."
+BOOTED_SYSTEM="$(readlink -f "$BOOTED")"
+NEXT_SYSTEM="$(readlink -f "$NEXT")"
+
+if [[ "$OPERATION" == "boot" && "$BOOTED_SYSTEM" != "$NEXT_SYSTEM" ]]; then
+  # A guarded automatic switch changes the running userspace without requiring
+  # a reboot when kernel, modules, initrd and systemd remain identical. Its
+  # marker is bound to the exact selected generation, never to a stale path.
+  LIVE_MARKER="${NIX_REBOOT_CHECK_LIVE_MARKER:-/var/lib/nixos-stable-update/live-applied-generation}"
+  if [[ -f "$LIVE_MARKER" && "$(<"$LIVE_MARKER")" == "$NEXT_SYSTEM" ]]; then
+    OPERATION="switch"
   else
-    report_not_required
+    report_required "Reinicio pendiente: hay una generación preparada para el próximo arranque."
   fi
+elif [[ "$OPERATION" == "boot" && "$BOOTED_SYSTEM" == "$NEXT_SYSTEM" ]]; then
+  LIVE_MARKER="${NIX_REBOOT_CHECK_LIVE_MARKER:-/var/lib/nixos-stable-update/live-applied-generation}"
+  if [[ -f "$LIVE_MARKER" ]]; then
+    rm -f -- "$LIVE_MARKER"
+  fi
+  report_not_required
 fi
 
 if [[ "$OPERATION" != "switch" ]]; then
