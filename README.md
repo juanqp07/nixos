@@ -86,7 +86,7 @@ El cliente estándar `rustdesk-flutter` de Nixpkgs se instala en Elytra y Titan 
 Home Manager está integrado como módulo de NixOS: los cambios del entorno personal se aplican junto con `nixos-rebuild switch`.
 
 - `elytra`, `titan` y `palco` utilizan Home Manager `master`, siguiendo `nixpkgs-unstable`.
-- `atlas` y `pico` utilizan `release-26.05`, siguiendo `nixpkgs-stable`.
+- `atlas` y `pico` utilizan `release-26.11`, siguiendo `nixpkgs-stable` 26.11. `home.stateVersion` se conserva en 26.05 para evitar migraciones implícitas.
 - Las preferencias comunes de Fish y los alias personales se mantienen en `home/juan/`; Fastfetch solo se carga en los equipos de escritorio.
 - Hardware, servicios, permisos, aplicaciones de sistema y configuración de Plasma continúan en los módulos de NixOS.
 
@@ -202,7 +202,7 @@ para mantenimiento), `palco-estado` (diagnóstico BT + audio).
    sudo nixos-rebuild switch --flake .#elytra
    ```
 
-Los hosts `atlas` y `pico` tienen `system.autoUpgrade` activado con `operation = "boot"`: se prepara una generación nueva usando las revisiones fijadas en `flake.lock`, pero no se activa en caliente ni se reinicia automáticamente. El flake apunta a `path:/home/juan/nixos`: el timer no ejecuta `git pull` ni sincroniza ese checkout con GitHub. Actualiza la copia local de forma explícita y revisada antes de esperar una nueva generación. Comprueba los registros con `journalctl -u nixos-upgrade.service` y mantén copias de seguridad de los datos persistentes.
+Atlas y Pico tienen un actualizador diario de paquetes estables, escalonado a las 04:00 y 05:30 (con hasta 45 minutos de retraso aleatorio). No ejecuta `git pull`: consulta directamente las ramas estables de Nixpkgs y Home Manager declaradas en `flake.lock`, resuelve commits exactos y construye con ellos sin escribir el lockfile. Antes de aplicar usa `nix-maintain` y compara kernel, módulos, initrd, systemd, Docker, arranque, red, acceso remoto, firewall y almacenamiento. Si cualquiera cambia, aplaza la actualización y deja el motivo en `/var/lib/nixos-stable-update/status`; consulta `journalctl -u nixos-stable-package-update.service`. Si solo cambian paquetes no protegidos, los aplica con `switch`, sin reiniciar el servidor. Un reinicio pendiente, un checkout modificado o un cambio local de configuración detienen el actualizador. Los cambios de configuración que fusiones en GitHub requieren que sincronices el checkout y ejecutes `nix-maintain`; ese mantenimiento manual conserva `operation = "boot"` y no reinicia automáticamente.
 ---
 
 ## 🧹 Mantenimiento y Limpieza
@@ -234,7 +234,7 @@ La configuración de Fortnite / Easy Anti-Cheat Linux v2 de Elytra y Titan, incl
 
 ## 🔄 Actualización controlada de dependencias
 
-El workflow `Update Flake inputs and container digests` revisa semanalmente los inputs de `flake.lock` y fija mediante SHA-256 las imágenes OCI declaradas en los módulos de Atlas y Pico. Cuando encuentra cambios, abre o actualiza una PR y solicita la validación completa de los cinco hosts. No despliega cambios automáticamente. Consulta [docs/dependency-updates.md](docs/dependency-updates.md) para ejecutarlo manualmente y revisar los cambios.
+El workflow `Update Flake inputs and container digests` revisa diariamente los inputs de `flake.lock` y fija mediante SHA-256 las imágenes OCI declaradas en los módulos de Atlas y Pico. Cuando encuentra cambios, abre o actualiza una PR y solicita la validación completa de los cinco hosts. No despliega cambios automáticamente. La validación publica en la PR un informe de reinicio para Atlas y Pico y señala cambios que requieren revisión manual. Consulta [docs/dependency-updates.md](docs/dependency-updates.md) para ejecutarlo manualmente y revisar los cambios.
 
 El workflow `Update Arcane Manager and Agent` comprueba diariamente las releases estables y prepara una única PR con ambos digests, siempre en la misma versión principal. No despliega automáticamente. Tras fusionarla, Atlas y Pico preparan sus generaciones con `nix-maintain`; se reinicia primero Atlas y, tras verificar la versión del Manager, Pico. El agente v3 inicia conexiones salientes hacia Atlas por TCP/3552; no escucha ni publica TCP/3553. Consulta [docs/arcane-updates.md](docs/arcane-updates.md), [docs/dependency-updates.md](docs/dependency-updates.md) y [docs/arcane-v3-pico.md](docs/arcane-v3-pico.md).
 

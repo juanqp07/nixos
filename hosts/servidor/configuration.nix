@@ -47,10 +47,10 @@
   services = {
     irqbalance.enable = true;
 
-    journald.extraConfig = ''
-      SystemMaxUse=1G
-      MaxRetentionSec=2week
-    '';
+    journald.settings.Journal = {
+      SystemMaxUse = "1G";
+      MaxRetentionSec = "2week";
+    };
 
     netbird.enable = true;
 
@@ -177,23 +177,9 @@
     opencode
   ];
 
-  # --- ACTUALIZACIONES AUTOMÁTICAS ---
-  # Este path usa el checkout local y el flake.lock presente en él. El timer NO
-  # ejecuta git pull ni sincroniza /home/juan/nixos con GitHub: esa sincronización
-  # debe hacerse y revisarse por separado antes de preparar una nueva generación.
-  system.autoUpgrade = {
-    enable = true;
-    flake = "path:/home/juan/nixos#atlas";
-    upgrade = false;
-    operation = "boot";
-    flags = [
-      "-L"
-      "--no-write-lock-file"
-    ];
-    # Prepara la generación fuera del horario de uso; se activa en el siguiente reinicio planificado.
-    dates = "04:00";
-    randomizedDelaySec = "45min";
-  };
+  # El mantenimiento automático de paquetes se gestiona desde modules/server/auto-updates.nix.
+  # Los cambios manuales de infraestructura conservan operation=boot.
+  system.autoUpgrade.operation = "boot";
 
   system.stateVersion = "25.11";
 }

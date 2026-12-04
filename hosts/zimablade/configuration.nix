@@ -10,7 +10,7 @@
   imports = [ ./hardware-configuration.nix ];
 
   # --- 1. KERNEL Y RENDIMIENTO (Intel Apollo Lake) ---
-  # En NixOS 25.11 el kernel suele ser muy moderno (6.12+),
+  # En NixOS 26.11 el kernel sigue siendo moderno,
   # el soporte para Apollo Lake está maduro.
   # NOTA: sin i915.enable_guc (Apollo Lake no tiene GuC/HuC, daba errores en dmesg).
   # Kernel: el predeterminado del canal estable (boot.kernelPackages sin tocar).
@@ -51,10 +51,10 @@
 
   # Servicios del host.
   services = {
-    journald.extraConfig = ''
-      SystemMaxUse=256M
-      MaxRetentionSec=1week
-    '';
+    journald.settings.Journal = {
+      SystemMaxUse = "256M";
+      MaxRetentionSec = "1week";
+    };
 
     netbird.enable = true;
     thermald.enable = true;
@@ -227,19 +227,9 @@
   # Este path usa el checkout local y el flake.lock presente en él. El timer NO
   # ejecuta git pull ni sincroniza /home/juan/nixos con GitHub: esa sincronización
   # debe hacerse y revisarse por separado antes de preparar una nueva generación.
-  system.autoUpgrade = {
-    enable = true;
-    flake = "path:/home/juan/nixos#pico";
-    upgrade = false;
-    operation = "boot";
-    flags = [
-      "-L"
-      "--no-write-lock-file"
-    ];
-    # Escalonado respecto a atlas (04:00); prepara una generación sin activarla en caliente.
-    dates = "05:30";
-    randomizedDelaySec = "45min";
-  };
+  # El mantenimiento automático de paquetes se gestiona desde modules/server/auto-updates.nix.
+  # Los cambios manuales de infraestructura conservan operation=boot.
+  system.autoUpgrade.operation = "boot";
 
   # --- 6. PAQUETES ---
   environment.systemPackages = with pkgs; [

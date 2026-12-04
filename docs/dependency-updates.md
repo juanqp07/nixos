@@ -2,7 +2,7 @@
 
 ## Qué automatiza
 
-El workflow `.github/workflows/update-dependencies.yml` se ejecuta cada miércoles
+El workflow `.github/workflows/update-dependencies.yml` se ejecuta diariamente
 a las 08:17 UTC y también admite ejecución manual desde GitHub Actions.
 
 Realiza dos operaciones:
@@ -26,6 +26,7 @@ mantienen fuera del repositorio no se modifican.
 - Crea o actualiza la rama `automation/flake-and-image-updates`.
 - Abre o actualiza una PR de dependencias.
 - Lanza explícitamente `nixos-check.yml` contra la rama de actualización.
+- CI compara las derivaciones de Atlas y Pico entre la base y la rama candidata. Publica en la PR un comentario persistente con el reinicio requerido (kernel, módulos, initrd y systemd) y los componentes críticos que necesitan revisión manual (Docker, arranque, Nix, red, acceso remoto, firewall y almacenamiento).
 - No instala ni despliega nada en los equipos.
 - Si no hay cambios en el lockfile ni en los digests, no abre una PR vacía.
 
@@ -43,7 +44,7 @@ la creación automática de PR.
 
 Tras fusionar esta configuración, puedes iniciarla manualmente desde
 **Actions → Update Flake inputs and container digests → Run workflow**.
-La ejecución programada posterior es semanal.
+La ejecución programada posterior es diaria.
 
 ## Revisión de las PR
 
@@ -56,9 +57,10 @@ No habilites auto-merge para estas automatizaciones. Revisa:
   `pico` y `palco`.
 - Cualquier nota de migración o cambio incompatible del upstream antes de fusionar.
 
-El CI evalúa las configuraciones y construye las clausuras de Atlas y Pico,
-pero no despliega ni sustituye pruebas reales de servicios, GPU, Bluetooth,
-red o contenedores.
+El CI evalúa las configuraciones y construye las clausuras de Atlas y Pico.
+El informe de reinicio es una comparación de derivaciones; no prueba el estado
+real del hardware ni sustituye comprobaciones de servicios, GPU, Bluetooth,
+red o contenedores. Un resultado indeterminado debe revisarse antes de desplegar.
 
 ## Actualizar el alcance de imágenes
 
