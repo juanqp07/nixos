@@ -10,7 +10,6 @@ let
   updatedPkgs = import inputs.nixpkgs-server-packages {
     inherit system;
     config = config.nixpkgs.config;
-    overlays = config.nixpkgs.overlays;
   };
   updateTime = if config.networking.hostName == "atlas" then "04:00" else "05:30";
 in
