@@ -138,11 +138,6 @@
   # NIX
   # ============================================================
 
-  # Server hosts provide an externally constructed package set; pass their
-  # allowUnfree setting at import time instead of using nixpkgs.config here.
-  nixpkgs.config.allowUnfree = lib.mkIf (
-    config.networking.hostName != "atlas" && config.networking.hostName != "pico"
-  ) true;
 
   nix.settings = {
     experimental-features = [
@@ -221,4 +216,11 @@
       rar
     ];
 
+}
+// lib.optionalAttrs (
+  config.networking.hostName != "atlas" && config.networking.hostName != "pico"
+) {
+  # Server hosts pass allowUnfree directly when constructing their external
+  # package sets; other hosts retain the common nixpkgs configuration.
+  nixpkgs.config.allowUnfree = true;
 }
