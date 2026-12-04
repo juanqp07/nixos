@@ -206,6 +206,9 @@ critical_attributes=(
   "config.networking.firewall.extraCommands"
   "config.networking.firewall.extraStopCommands"
   "config.networking.nftables.enable"
+  "config.virtualisation.docker.daemon.settings"
+  "config.fileSystems"
+  "config.swapDevices"
   "config.nix.package.drvPath"
   "pkgs.networkmanager.drvPath"
   "pkgs.netbird.drvPath"
@@ -244,7 +247,10 @@ for attribute in "${critical_attributes[@]}"; do
     config.networking.firewall.allowedTCPPorts | \
     config.networking.firewall.allowedUDPPorts | \
     config.networking.firewall.trustedInterfaces | \
-    config.networking.firewall.interfaces)
+    config.networking.firewall.interfaces | \
+    config.virtualisation.docker.daemon.settings | \
+    config.fileSystems | \
+    config.swapDevices)
     format=json
     ;;
   esac
