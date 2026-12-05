@@ -7,6 +7,7 @@
   gzip,
   buildFHSEnv,
   appimageTools,
+  glib-networking,
   alsa-lib,
   libsoup_3,
   webkitgtk_4_1,
@@ -79,9 +80,11 @@ buildFHSEnv (
         alsa-lib
         webkitgtk_4_1
         libsoup_3
+        glib-networking
       ];
 
     profile = ''
+      export GIO_EXTRA_MODULES="${glib-networking}/lib/gio/modules''${GIO_EXTRA_MODULES:+:$GIO_EXTRA_MODULES}"
       export SSL_CERT_FILE="${cacert}/etc/ssl/certs/ca-bundle.crt"
     '';
 

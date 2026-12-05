@@ -1,17 +1,19 @@
 # Keep the NixOS package and the expression prepared for Nixpkgs identical.
-{ lib
-, stdenv
-, stdenvNoCC
-, fetchurl
-, gnutar
-, gzip
-, buildFHSEnv
-, appimageTools
-, alsa-lib
-, libsoup_3
-, webkitgtk_4_1
-, cacert
-, nix-update-script
+{
+  lib,
+  stdenv,
+  stdenvNoCC,
+  fetchurl,
+  gnutar,
+  gzip,
+  buildFHSEnv,
+  appimageTools,
+  alsa-lib,
+  glib-networking,
+  libsoup_3,
+  webkitgtk_4_1,
+  cacert,
+  nix-update-script,
 }:
 
 let
@@ -35,6 +37,7 @@ import ../nixpkgs/pkgs/by-name/no/nori-cli/package.nix {
     buildFHSEnv
     appimageTools
     alsa-lib
+    glib-networking
     libsoup_3
     webkitgtk_4_1
     cacert
