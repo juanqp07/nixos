@@ -1,5 +1,11 @@
 # Keep the NixOS package and the expression prepared for Nixpkgs identical.
-{ lib, stdenv, appimageTools, fetchurl, nix-update-script }:
+{ lib
+, stdenv
+, appimageTools
+, fetchurl
+, glib-networking
+, nix-update-script
+}:
 
 let
   nixpkgsLib = lib // {
@@ -13,6 +19,6 @@ let
   };
 in
 import ../nixpkgs/pkgs/by-name/no/nori/package.nix {
-  inherit stdenv appimageTools fetchurl nix-update-script;
+  inherit stdenv appimageTools fetchurl glib-networking nix-update-script;
   lib = nixpkgsLib;
 }

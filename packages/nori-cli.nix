@@ -8,6 +8,7 @@
 , buildFHSEnv
 , appimageTools
 , alsa-lib
+, glib-networking
 , libsoup_3
 , webkitgtk_4_1
 , cacert
@@ -35,6 +36,7 @@ import ../nixpkgs/pkgs/by-name/no/nori-cli/package.nix {
     buildFHSEnv
     appimageTools
     alsa-lib
+    glib-networking
     libsoup_3
     webkitgtk_4_1
     cacert

@@ -2,6 +2,7 @@
   lib,
   appimageTools,
   fetchurl,
+  glib-networking,
   nix-update-script,
   stdenv,
 }:
@@ -36,7 +37,14 @@ appimageTools.wrapType2 (finalAttrs: {
   extraPkgs = pkgs: [
     pkgs.webkitgtk_4_1
     pkgs.libsoup_3
+    glib-networking
   ];
+
+  # WebKitGTK needs GIO's TLS backend to open HTTPS sign-in pages.
+  # Make the backend discoverable inside the AppImage FHS environment.
+  profile = ''
+    export GIO_EXTRA_MODULES="${glib-networking}/lib/gio/modules''${GIO_EXTRA_MODULES:+:$GIO_EXTRA_MODULES}"
+  '';
 
   extraInstallCommands = ''
     install -Dm444 "${finalAttrs.contents}/com.norifm.nori.desktop" \
