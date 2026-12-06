@@ -187,8 +187,24 @@ elif [[ "$HOST" == "atlas" || "$HOST" == "pico" ]] &&
 fi
 
 if [[ "${NIXOS_MAINTENANCE_LOCK_HELD:-no}" != "yes" ]]; then
-  mkdir -p /run/lock
-  exec 9>/run/lock/nixos-maintenance.lock
+  # El mantenimiento se ejecuta como usuario y eleva privilegios solo para
+  # operaciones concretas. /run/lock suele ser escribible únicamente por root,
+  # por lo que el bloqueo debe residir en un directorio privado del usuario.
+  lock_base="${XDG_RUNTIME_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}}"
+  lock_dir="$lock_base/nixos-maintenance"
+
+  if ! mkdir -p -- "$lock_dir" || ! chmod 0700 -- "$lock_dir"; then
+    die "No se pudo preparar el directorio privado para el bloqueo: $lock_dir"
+  fi
+  if [[ ! -O "$lock_dir" || ! -w "$lock_dir" ]]; then
+    die "El directorio de bloqueo no pertenece al usuario actual o no es escribible: $lock_dir"
+  fi
+
+  # El archivo permanece en su sitio entre ejecuciones: no borrarlo al salir
+  # evita carreras entre procesos que estén esperando adquirir el mismo inode.
+  umask 077
+  exec 9>"$lock_dir/maintenance.lock" ||
+    die "No se pudo abrir el archivo de bloqueo: $lock_dir/maintenance.lock"
   flock -n 9 || die "Ya hay otra tarea de mantenimiento NixOS en curso."
 fi
 
