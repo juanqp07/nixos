@@ -190,7 +190,14 @@ if [[ "${NIXOS_MAINTENANCE_LOCK_HELD:-no}" != "yes" ]]; then
   # El mantenimiento se ejecuta como usuario y eleva privilegios solo para
   # operaciones concretas. /run/lock suele ser escribible únicamente por root,
   # por lo que el bloqueo debe residir en un directorio privado del usuario.
-  lock_base="${XDG_RUNTIME_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}}"
+  if [[ -n "${XDG_RUNTIME_DIR:-}" && -d "$XDG_RUNTIME_DIR" &&
+    -O "$XDG_RUNTIME_DIR" && -w "$XDG_RUNTIME_DIR" ]]; then
+    lock_base="$XDG_RUNTIME_DIR"
+  elif [[ -n "${XDG_STATE_HOME:-}" && "$XDG_STATE_HOME" == /* ]]; then
+    lock_base="$XDG_STATE_HOME"
+  else
+    lock_base="$HOME/.local/state"
+  fi
   lock_dir="$lock_base/nixos-maintenance"
 
   if ! mkdir -p -- "$lock_dir" || ! chmod 0700 -- "$lock_dir"; then
@@ -202,9 +209,11 @@ if [[ "${NIXOS_MAINTENANCE_LOCK_HELD:-no}" != "yes" ]]; then
 
   # El archivo permanece en su sitio entre ejecuciones: no borrarlo al salir
   # evita carreras entre procesos que estén esperando adquirir el mismo inode.
+  lock_umask="$(umask)"
   umask 077
   exec 9>"$lock_dir/maintenance.lock" ||
     die "No se pudo abrir el archivo de bloqueo: $lock_dir/maintenance.lock"
+  umask "$lock_umask"
   flock -n 9 || die "Ya hay otra tarea de mantenimiento NixOS en curso."
 fi
 
