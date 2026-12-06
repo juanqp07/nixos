@@ -235,7 +235,7 @@ in
     cauce = mkRunner {
       name = "atlas-cauce";
       systemdName = "cauce";
-      url = "https://github.com/juanqp07/fctv";
+      url = "https://github.com/juanqp07/cauce";
       tokenFile = "/var/lib/secrets/github-runner/fctv.token";
       labels = [ "fctv" ];
       persistentWorkDir = true;
@@ -257,7 +257,7 @@ in
     cauce2 = mkRunner {
       name = "atlas-cauce-2";
       systemdName = "cauce2";
-      url = "https://github.com/juanqp07/fctv";
+      url = "https://github.com/juanqp07/cauce";
       # The same repo-scoped PAT can register multiple runners for this repo.
       tokenFile = "/var/lib/secrets/github-runner/fctv.token";
       labels = [ "fctv" ];

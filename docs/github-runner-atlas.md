@@ -6,13 +6,13 @@ Atlas aloja tres registros independientes de GitHub Actions para los repositorio
 
 | Runner | Repositorio | Etiqueta adicional |
 |---|---|---|
-| `atlas-cauce` | `juanqp07/fctv` | `fctv` |
-| `atlas-cauce-2` | `juanqp07/fctv` | `fctv` |
+| `atlas-cauce` | `juanqp07/cauce` | `fctv` |
+| `atlas-cauce-2` | `juanqp07/cauce` | `fctv` |
 | `atlas-kigo` | `juanqp07/kigo` | `kigo` |
 
-Los dos runners de FCTV se renombran a `atlas-cauce` y `atlas-cauce-2`. Se conserva deliberadamente la etiqueta `fctv` para no romper los workflows existentes (`runs-on: [..., fctv]`); también se conserva el repositorio `juanqp07/fctv` y su PAT `/var/lib/secrets/github-runner/fctv.token`.
+Los dos runners se registran en la URL canónica `juanqp07/cauce` y se llaman `atlas-cauce` y `atlas-cauce-2`. El nombre antiguo `juanqp07/fctv` redirige al repositorio renombrado, pero la API de registro no conserva la autenticación al seguir esa redirección y responde 401. Se mantiene deliberadamente la etiqueta `fctv` para no romper los workflows existentes (`runs-on: [..., fctv]`) y la ruta histórica del PAT `/var/lib/secrets/github-runner/fctv.token` para no exigir una migración del secreto.
 
-Los tres registros son **persistentes**: un listener permanece conectado y procesa trabajos sucesivos. FCTV dispone de dos workers para ejecutar hasta dos jobs en paralelo; Kigo tiene uno. Cada servicio tiene su propio nombre, estado, workspace y usuario dinámico de systemd. Los tres comparten una slice limitada conjuntamente a 3 CPU equivalentes y 10 GiB de RAM (8 GiB como umbral alto), con prioridad reducida frente a los servicios normales de Atlas.
+Los tres registros son **persistentes**: un listener permanece conectado y procesa trabajos sucesivos. Cauce dispone de dos workers para ejecutar hasta dos jobs en paralelo; Kigo tiene uno. Cada servicio tiene su propio nombre, estado, workspace y usuario dinámico de systemd. Los tres comparten una slice limitada conjuntamente a 3 CPU equivalentes y 10 GiB de RAM (8 GiB como umbral alto), con prioridad reducida frente a los servicios normales de Atlas.
 
 Los runners no pertenecen al grupo `docker` y no reciben acceso a `/var/run/docker.sock`. Solo pueden acceder al socket Unix de un BuildKit rootless dedicado.
 
@@ -25,7 +25,7 @@ Todos los runners reciben herramientas comunes desde `extraPackages`:
 - `curl`, `jq`, `python3`, `gawk` (comando `awk`) y `unzip`.
 - Herramientas base del módulo de GitHub Runner: Bash, coreutils, Git, tar, gzip y el binario `nix`.
 
-El runner de FCTV recibe además, de forma exclusiva:
+El runner de Cauce recibe además, de forma exclusiva:
 
 | Paquete Nix | Uso |
 |---|---|
@@ -56,7 +56,7 @@ Se conserva `NIX_LD` y `NIX_LD_LIBRARY_PATH` explícitamente en los servicios pa
 
 Los runners usan `ephemeral = false` porque Atlas es un host fijo, no un pool efímero autoscalado. La sesión y el registro de GitHub se mantienen entre trabajos; el listener no se desregistra ni se vuelve a registrar después de cada job. Así se evita la carrera que se producía al registrar repetidamente el mismo nombre con `--replace` mientras GitHub todavía estaba cerrando la sesión anterior.
 
-El estado de autenticación permanece en `/var/lib/github-runner/<servicio>`; los workspaces persistentes están en `/var/lib/github-runner-work/<runner>` y se mantienen separados por runner. Los nombres de servicio y sus directorios de estado para FCTV pasan a ser `cauce` y `cauce2`; los nombres remotos pasan a `atlas-cauce` y `atlas-cauce-2`.
+El estado de autenticación permanece en `/var/lib/github-runner/<servicio>`; los workspaces persistentes están en `/var/lib/github-runner-work/<runner>` y se mantienen separados por runner. Los nombres de servicio y sus directorios de estado para Cauce son `cauce` y `cauce2`; los nombres remotos son `atlas-cauce` y `atlas-cauce-2`.
 
 La recuperación no depende de borrar los registros a mano:
 
@@ -82,7 +82,7 @@ Crea **un token diferente para cada repositorio** desde GitHub → Settings → 
 Para cada token:
 
 1. Resource owner: `juanqp07`.
-2. Repository access: **Only select repositories** y selecciona únicamente `fctv` o `kigo`.
+2. Repository access: **Only select repositories** y selecciona únicamente `cauce` o `kigo`.
 3. Repository permissions: **Administration: Read and write**.
 4. Configura una expiración razonable y guarda el token (prefijo `github_pat_`).
 
@@ -92,18 +92,23 @@ No reutilices un PAT entre repositorios ni concedas acceso a otros repositorios.
 
 ## 2. Instalar los tokens en Atlas
 
-En Atlas, guarda cada PAT en su archivo correspondiente. El contenido debe ser una sola línea, sin salto de línea. El PAT de FCTV se reutiliza únicamente para registrar los dos runners del mismo repositorio; el PAT de Kigo sigue siendo independiente. No añadas estos archivos a Git, Nix Store, `flake.nix` ni a `configuration.nix`.
+En Atlas, guarda cada PAT en su archivo correspondiente. El contenido debe ser una sola línea, sin salto de línea. El PAT de Cauce se reutiliza únicamente para registrar los dos runners del mismo repositorio; el PAT de Kigo sigue siendo independiente. Aunque el PAT de Cauce se guarda en `fctv.token`, debe estar limitado al repositorio `cauce`. No añadas estos archivos a Git, Nix Store, `flake.nix` ni a `configuration.nix`. Nunca ejecutes la configuración con `set -x` ni imprimas el PAT. Si un PAT aparece en una terminal, log o transcript, revócalo en GitHub y crea otro; no basta con borrar la salida. El PAT mostrado en el diagnóstico que motivó esta corrección debe considerarse expuesto y rotarse antes de reiniciar los runners.
 
 ```bash
 sudo install -d -m 0700 -o root -g root /var/lib/secrets/github-runner
 
-for repo in fctv kigo; do
+for repo in cauce kigo; do
+  token_file="$repo"
+  if [[ "$repo" == "cauce" ]]; then
+    # Nombre histórico requerido por el módulo: no renombrar sin migrarlo allí.
+    token_file="fctv"
+  fi
   read -rsp "Fine-grained PAT for $repo: " TOKEN
   printf '\n'
-  printf '%s' "$TOKEN" | sudo tee "/var/lib/secrets/github-runner/$repo.token" >/dev/null
+  printf '%s' "$TOKEN" | sudo tee "/var/lib/secrets/github-runner/$token_file.token" >/dev/null
   unset TOKEN
-  sudo chown root:root "/var/lib/secrets/github-runner/$repo.token"
-  sudo chmod 0600 "/var/lib/secrets/github-runner/$repo.token"
+  sudo chown root:root "/var/lib/secrets/github-runner/$token_file.token"
+  sudo chmod 0600 "/var/lib/secrets/github-runner/$token_file.token"
 done
 ```
 
