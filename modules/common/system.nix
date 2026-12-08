@@ -99,12 +99,11 @@
     ];
   };
 
-  # nix-maintain se ejecuta como juan y el actualizador de Atlas/Pico como root.
-  # Ambos comparten el mismo inode para que flock impida mantenimientos simultáneos.
-  # f lo crea en el arranque; z corrige también propietario y permisos si ya existía.
+  # Directorio compartido por nix-maintain (juan) y el actualizador (root).
+  # setgid conserva el grupo users; ambos scripts usan umask 0007 al crear el lock.
+  # Así, quien cree primero el archivo deja permisos de escritura al otro proceso.
   systemd.tmpfiles.rules = [
-    "f /run/lock/nixos-maintenance.lock 0660 root users -"
-    "z /run/lock/nixos-maintenance.lock 0660 root users -"
+    "d /run/lock/nixos-maintenance 2770 root users -"
   ];
 
   # Mostrar asteriscos al introducir contraseñas en las solicitudes de sudo.
