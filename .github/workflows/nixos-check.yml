@@ -207,8 +207,9 @@ jobs:
         run: |
           rules="$(nix eval --json ".#nixosConfigurations.${{ matrix.host }}.config.systemd.tmpfiles.rules")"
           jq -e '
-            index("f /run/lock/nixos-maintenance.lock 0660 root users -") != null and
-            index("z /run/lock/nixos-maintenance.lock 0660 root users -") != null
+            index("d /run/lock/nixos-maintenance 2770 root users -") != null and
+            index("f /run/lock/nixos-maintenance.lock 0660 root users -") == null and
+            index("z /run/lock/nixos-maintenance.lock 0660 root users -") == null
           ' <<< "$rules" >/dev/null
 
       - name: Verify Nix garbage collection policy
