@@ -43,14 +43,17 @@ nix build --no-link .#nori-cli
 
 Elytra y Titan tienen disponibles globalmente los básicos de Python y Rust:
 `python3`, `pip`, `uv`, `ruff`, `rustc`, `cargo`, `rust-analyzer`,
-`rustfmt` y `clippy`. También incluyen `gcc`, `clang`, `mold`,
-`pkg-config`, `cmake` y `gnumake` para compilar dependencias nativas.
+`rustfmt` y `clippy`. También incluyen Temurin JDK 25 completo (`java` y `javac`), además de
+`gcc`, `clang`, `mold`, `pkg-config`, `cmake` y `gnumake` para compilar
+dependencias nativas.
 La versión de Rust procede del `nixpkgs` fijado en `flake.lock` (actualmente
 1.99.1) y el módulo comprueba que sea al menos 1.95.
 
 Los devShells siguen ofreciendo entornos aislados y reproducibles por proyecto.
-Node/Bun, Go y Java continúan activándose bajo demanda desde la raíz del
-repositorio con los devShells del flake:
+Node/Bun y Go continúan activándose bajo demanda desde la raíz del
+repositorio con los devShells del flake. Java 25 está disponible globalmente;
+el devShell `.#java` conserva JDK 21 aislado para proyectos o ejercicios que
+necesiten esa versión:
 
 ```bash
 nix develop .#python  # Python, uv, Ruff y MkDocs
