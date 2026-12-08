@@ -62,9 +62,18 @@ export GIT_CONFIG_COUNT=1
 export GIT_CONFIG_KEY_0=safe.directory
 export GIT_CONFIG_VALUE_0="$FLAKE_DIR"
 
-mkdir -p /run/lock "$STATE_DIR"
+LOCK_DIR="/run/lock/nixos-maintenance"
+LOCK_FILE="$LOCK_DIR/lock"
+mkdir -p "$LOCK_DIR" "$STATE_DIR"
+chown root:users "$LOCK_DIR"
+chmod 2770 "$LOCK_DIR"
 chmod 2770 "$STATE_DIR"
-exec 9>/run/lock/nixos-maintenance.lock
+
+# Usa el mismo grupo y permisos que el mantenimiento manual (juan).
+LOCK_OLD_UMASK="$(umask)"
+umask 0007
+exec 9>"$LOCK_FILE"
+umask "$LOCK_OLD_UMASK"
 flock -n 9 || defer "Hay otro mantenimiento NixOS en curso."
 
 cd "$FLAKE_DIR"
