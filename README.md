@@ -45,7 +45,6 @@ Elytra y Titan tienen disponibles globalmente los básicos de Python y Rust:
 `python3`, `pip`, `uv`, `ruff`, `rustc`, `cargo`, `rust-analyzer`,
 `rustfmt` y `clippy`. También incluyen Temurin JDK 25 completo (`java` y `javac`), además de
 `gcc`, `clang`, `mold`, `pkg-config`, `cmake` y `gnumake` para compilar
-
 dependencias nativas.
 La versión de Rust procede del `nixpkgs` fijado en `flake.lock` (actualmente
 1.99.1) y el módulo comprueba que sea al menos 1.95.
