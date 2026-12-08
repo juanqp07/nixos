@@ -187,8 +187,17 @@ elif [[ "$HOST" == "atlas" || "$HOST" == "pico" ]] &&
 fi
 
 if [[ "${NIXOS_MAINTENANCE_LOCK_HELD:-no}" != "yes" ]]; then
-  mkdir -p /run/lock
-  exec 9>/run/lock/nixos-maintenance.lock
+  LOCK_DIR="/run/lock/nixos-maintenance"
+  LOCK_FILE="$LOCK_DIR/lock"
+  [[ -d "$LOCK_DIR" ]] ||
+    die "No existe $LOCK_DIR. Repara el directorio con: sudo systemd-tmpfiles --create"
+
+  # El directorio setgid garantiza el grupo users; umask permite que tanto
+  # juan como root abran el mismo archivo aunque uno lo haya creado primero.
+  LOCK_OLD_UMASK="$(umask)"
+  umask 0007
+  exec 9>"$LOCK_FILE"
+  umask "$LOCK_OLD_UMASK"
   flock -n 9 || die "Ya hay otra tarea de mantenimiento NixOS en curso."
 fi
 
