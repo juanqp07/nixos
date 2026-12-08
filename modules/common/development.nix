@@ -24,6 +24,9 @@
     rustfmt
     clippy
 
+    # Java: JDK 25 completo para compilar/ejecutar prácticas y herramientas DAM.
+    temurin-bin-25
+
     # JavaScript: `node` debe estar en PATH porque el plugin
     # @s-berdia/opencode-router lanza su CLI con este runtime.
     nodejs_24
