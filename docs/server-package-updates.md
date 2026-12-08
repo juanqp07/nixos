@@ -22,7 +22,7 @@ Esto no es un filtro CVE: NixOS Stable entrega un conjunto coherente de paquetes
 - Atlas: diariamente a las 04:00, con `RandomizedDelaySec=45min`.
 - Pico: diariamente a las 05:30, con `RandomizedDelaySec=45min`.
 
-El temporizador es persistente: systemd puede recuperar una ejecución perdida tras volver a arrancar. Ambos equipos comparten un bloqueo en `/run/lock/nixos-maintenance.lock`, por lo que la tarea no se solapa con un mantenimiento manual.
+El temporizador es persistente: systemd puede recuperar una ejecución perdida tras volver a arrancar. Ambos equipos comparten el bloqueo `/run/lock/nixos-maintenance/lock`, dentro de un directorio `root:users` con bit setgid. Los scripts crean el archivo con permisos de grupo para que el mantenimiento manual de `juan` y el servicio automático de `root` coordinen el mismo inode sin errores de permisos.
 
 ## Guardas de seguridad
 
