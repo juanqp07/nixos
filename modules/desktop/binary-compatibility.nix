@@ -17,7 +17,6 @@
     stdenv.cc.cc
     glibc
     zlib
-    libz
     bzip2
     xz
     zstd
