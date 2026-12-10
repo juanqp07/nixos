@@ -86,6 +86,7 @@
       25565
     ];
     allowedUDPPorts = [
+      443 # QUIC / HTTP/3 de Zoraxy (además del HTTPS sobre TCP 443).
       21027
       21116
       22000
