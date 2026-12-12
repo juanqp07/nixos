@@ -10,20 +10,6 @@
   imports = [ ./hardware-configuration.nix ];
   networking.hostName = "titan";
 
-  # Navegador principal de Titan: Firefox nativo de Nixpkgs, sin Flatpak.
-  programs.firefox.enable = true;
-
-  # Abrir enlaces HTTP/HTTPS y documentos web con Firefox por defecto en Plasma.
-  home-manager.users.juan.xdg.mimeApps = {
-    enable = true;
-    defaultApplications = {
-      "text/html" = "firefox.desktop";
-      "application/xhtml+xml" = "firefox.desktop";
-      "x-scheme-handler/http" = "firefox.desktop";
-      "x-scheme-handler/https" = "firefox.desktop";
-    };
-  };
-
   # La torre tiene más margen térmico y 32 GiB; permite paralelismo moderado sin saturar sus 12 hilos.
   nix.settings = {
     max-jobs = 6;
