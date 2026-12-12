@@ -7,6 +7,21 @@
 }:
 
 {
+  # Navegador predeterminado compartido por Titan y Elytra.
+  # Firefox se instala como paquete nativo de Nixpkgs, sin Flatpak.
+  programs.firefox.enable = true;
+
+  # Abrir enlaces HTTP/HTTPS y documentos web con Firefox por defecto en Plasma.
+  home-manager.users.juan.xdg.mimeApps = {
+    enable = true;
+    defaultApplications = {
+      "text/html" = "firefox.desktop";
+      "application/xhtml+xml" = "firefox.desktop";
+      "x-scheme-handler/http" = "firefox.desktop";
+      "x-scheme-handler/https" = "firefox.desktop";
+    };
+  };
+
   # FUENTES
   # ============================================================
 
