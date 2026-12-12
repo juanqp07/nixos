@@ -10,6 +10,20 @@
   imports = [ ./hardware-configuration.nix ];
   networking.hostName = "titan";
 
+  # Navegador principal de Titan: paquete nativo de Nixpkgs, sin Flatpak.
+  programs.brave.enable = true;
+
+  # Abrir enlaces HTTP/HTTPS y documentos web con Brave por defecto en Plasma.
+  home-manager.users.juan.xdg.mimeApps = {
+    enable = true;
+    defaultApplications = {
+      "text/html" = "brave-browser.desktop";
+      "application/xhtml+xml" = "brave-browser.desktop";
+      "x-scheme-handler/http" = "brave-browser.desktop";
+      "x-scheme-handler/https" = "brave-browser.desktop";
+    };
+  };
+
   # La torre tiene más margen térmico y 32 GiB; permite paralelismo moderado sin saturar sus 12 hilos.
   nix.settings = {
     max-jobs = 6;
