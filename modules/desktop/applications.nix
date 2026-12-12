@@ -146,6 +146,7 @@
       "io.github.dvlv.boxbuddyrs"
       "net.waterfox.waterfox"
       "io.github.totoshko88.RustConn"
+      "app.xmcl.voxelum"
 
       # Cliente nativo oficial de NVIDIA GeForce NOW para Linux.
       {
