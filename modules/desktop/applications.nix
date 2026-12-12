@@ -144,7 +144,6 @@
       "dev.fredol.open-tv"
       "com.github.sdv43.whaler"
       "io.github.dvlv.boxbuddyrs"
-      "net.waterfox.waterfox"
       "io.github.totoshko88.RustConn"
       "app.xmcl.voxelum"
 
