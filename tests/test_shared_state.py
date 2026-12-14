@@ -69,7 +69,9 @@ class SharedStateTests(unittest.TestCase):
                     text=True,
                 )
                 if probe.returncode != 0:
-                    self.skipTest("Root ownership simulation requires passwordless sudo.")
+                    self.skipTest(
+                        "Root ownership simulation requires passwordless sudo."
+                    )
 
                 subprocess.run(
                     [sudo, "-n", "chown", f"0:{group_id}", str(target)],
