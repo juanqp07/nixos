@@ -36,7 +36,7 @@ El actualizador se detiene si:
 - `flake.lock` ha avanzado respecto de la línea base de la última actualización automática sin que se haya ejecutado antes el mantenimiento manual.
 - Cambia una derivación protegida o no se puede evaluar.
 
-Los aplazamientos y errores se guardan en `/var/lib/nixos-stable-update/status` y en el journal. Los archivos de revisiones aplicadas se comparten entre el servicio root y el usuario `juan` para que el mantenimiento manual no pueda degradar los paquetes: Los registros compartidos se publican mediante sustitución atómica y usan permisos `0660` dentro del directorio `2770`, de modo que ambos contextos puedan reemplazarlos sin depender de los permisos del archivo anterior.
+Los aplazamientos y errores se guardan en `/var/lib/nixos-stable-update/status` y en el journal. Los archivos de revisiones aplicadas se comparten entre el servicio root y el usuario `juan` para que el mantenimiento manual no pueda degradar los paquetes. Los registros compartidos se publican mediante sustitución atómica y usan permisos `0660` dentro del directorio `2770`, de modo que ambos contextos puedan reemplazarlos sin depender de los permisos del archivo anterior.
 
 ```bash
 systemctl list-timers nixos-stable-package-update.timer
