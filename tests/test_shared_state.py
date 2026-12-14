@@ -31,7 +31,7 @@ class SharedStateTests(unittest.TestCase):
         result = self.write_state(target, revision)
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(target.read_text(encoding="utf-8"), f"{revision}\\n")
+        self.assertEqual(target.read_text(encoding="utf-8"), f"{revision}\n")
         self.assertEqual(target.stat().st_uid, os.geteuid())
         self.assertEqual(target.stat().st_gid, directory.stat().st_gid)
         self.assertEqual(stat.S_IMODE(target.stat().st_mode), 0o660)
@@ -42,7 +42,7 @@ class SharedStateTests(unittest.TestCase):
             directory = Path(temporary_directory)
             os.chmod(directory, 0o2770)
             target = directory / "approved-config-rev"
-            target.write_text("old-revision\\n", encoding="utf-8")
+            target.write_text("old-revision\n", encoding="utf-8")
             target.chmod(0o600)
 
             self.assert_state_written(directory, target, "b" * 40)
@@ -52,7 +52,7 @@ class SharedStateTests(unittest.TestCase):
             directory = Path(temporary_directory)
             os.chmod(directory, 0o2770)
             target = directory / "approved-config-rev"
-            target.write_text("old-revision\\n", encoding="utf-8")
+            target.write_text("old-revision\n", encoding="utf-8")
             group_id = directory.stat().st_gid
 
             if os.geteuid() == 0:
