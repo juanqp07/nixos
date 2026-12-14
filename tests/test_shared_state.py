@@ -88,5 +88,6 @@ class SharedStateTests(unittest.TestCase):
 
             self.assert_state_written(directory, target, "a" * 40)
 
+
 if __name__ == "__main__":
     unittest.main()
