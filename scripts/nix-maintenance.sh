@@ -12,6 +12,10 @@ cd "$FLAKE_DIR"
 # shellcheck source=scripts/terminal-style.sh
 source "$SCRIPT_DIR/terminal-style.sh"
 
+# Shared state is written by both the manual user and the root updater.
+# shellcheck source=scripts/shared-state.sh
+source "$SCRIPT_DIR/shared-state.sh"
+
 # Adaptadores del antiguo vocabulario visual al API compartido term_*.
 # Se mantienen locales a este script para no ampliar innecesariamente la
 # interfaz de terminal-style.sh.
@@ -1071,8 +1075,11 @@ record_manual_server_approval() {
         "$STABLE_UPDATE_STATE/baseline-lock-nixpkgs-rev" \
         "$STABLE_UPDATE_STATE/baseline-lock-home-manager-rev"
     fi
-    git rev-parse HEAD >"$STABLE_UPDATE_STATE/approved-config-rev"
-    chmod 0600 "$STABLE_UPDATE_STATE/approved-config-rev"
+    local approved_config_rev
+    approved_config_rev="$(git rev-parse HEAD)" ||
+      die "No se pudo determinar la revisión de configuración aprobada."
+    write_shared_state_file "$STABLE_UPDATE_STATE/approved-config-rev" "$approved_config_rev" ||
+      die "No se pudo registrar la revisión de configuración aprobada."
     ;;
   esac
 }
