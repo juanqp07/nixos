@@ -178,7 +178,7 @@ elif [[ "$HOST" == "atlas" || "$HOST" == "pico" ]] &&
   local_lock_nixpkgs="$(jq -er '.nodes["nixpkgs-stable"].locked.rev' flake.lock)"
   local_lock_home_manager="$(jq -er '.nodes["home-manager-stable"].locked.rev' flake.lock)"
   if [[ "$local_lock_nixpkgs" == "$(<"$STABLE_UPDATE_STATE/baseline-lock-nixpkgs-rev")" &&
-  "$local_lock_home_manager" == "$(<"$STABLE_UPDATE_STATE/baseline-lock-home-manager-rev")" ]]; then
+    "$local_lock_home_manager" == "$(<"$STABLE_UPDATE_STATE/baseline-lock-home-manager-rev")" ]]; then
     applied_nixpkgs="$(<"$STABLE_UPDATE_STATE/applied-nixpkgs-rev")"
     applied_home_manager="$(<"$STABLE_UPDATE_STATE/applied-home-manager-rev")"
     [[ "$applied_nixpkgs" =~ ^[0-9a-f]{40}$ && "$applied_home_manager" =~ ^[0-9a-f]{40}$ ]] ||
