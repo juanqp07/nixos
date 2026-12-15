@@ -296,7 +296,18 @@
     wantedBy = [ "default.target" ];
     after = [ "flatpak-managed-install.service" ];
     path = [ pkgs.flatpak ];
-    serviceConfig.Type = "oneshot";
+    # En el arranque el servicio puede adelantarse a que Wi-Fi tenga DNS.
+    # Reintenta sin bloquear con NetworkManager-wait-online, pero con un límite
+    # para que un fallo persistente quede visible en systemctl --failed.
+    serviceConfig = {
+      Type = "oneshot";
+      Restart = "on-failure";
+      RestartSec = "60s";
+    };
+    unitConfig = {
+      StartLimitIntervalSec = 600;
+      StartLimitBurst = 5;
+    };
     script = ''
       flatpak --system --noninteractive install --or-update flathub org.freedesktop.Sdk//26.08
     '';

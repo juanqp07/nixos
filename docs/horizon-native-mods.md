@@ -16,7 +16,7 @@ flatpak run --devel dev.playhorizon.Horizon
 
 La compilación de mods nativos se realiza dentro del sandbox de Flatpak. Para ello, Horizon necesita el Freedesktop SDK de la misma rama que su runtime: `org.freedesktop.Sdk//26.08`. El SDK aporta el compilador C, `pkg-config` y los archivos de desarrollo de ALSA y libudev. El launcher descarga y administra su propio toolchain de Rust.
 
-NixOS instala o actualiza el SDK mediante `horizon-native-mod-sdk.service`, después de registrar los remotos e instalar Horizon. Un temporizador semanal mantiene el SDK actualizado. No es necesario añadir `pkg-config`, `alsa-lib.dev` ni `udev.dev` a los paquetes globales del anfitrión.
+NixOS instala o actualiza el SDK mediante `horizon-native-mod-sdk.service`, después de registrar los remotos e instalar Horizon. Un temporizador semanal mantiene el SDK actualizado. Si el arranque llega antes de que Wi-Fi tenga DNS, el servicio reintenta cada 60 segundos hasta cinco veces en diez minutos; si el fallo persiste, la unidad queda marcada como fallida para que no pase inadvertida. No es necesario añadir `pkg-config`, `alsa-lib.dev` ni `udev.dev` a los paquetes globales del anfitrión.
 
 Para comprobar el SDK o iniciar su instalación manualmente:
 
