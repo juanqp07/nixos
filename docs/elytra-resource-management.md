@@ -1,8 +1,8 @@
 # Gestión de recursos de Elytra
 
-Auditoría específica de **Elytra** (Lenovo LOQ Essential 15IRX11, Intel Core i5-13450HX, RTX 5050 Laptop, 16 GiB RAM, NixOS 26.11). Los cambios de este documento se limitan al portátil; Titan y los servidores conservan su configuración.
+Auditoría específica de **Elytra** (Lenovo LOQ Essential 15IRX11, Intel Core i5-13450HX, RTX 5050 Laptop, 16 GiB RAM). El sistema actual ejecuta **NixOS 27.05 Axolotl** con el kernel firmado de EACNix/Bazzite **7.2.9-ogc3.1.fc44.x86_64**. Los cambios de este documento se limitan al portátil; Titan y los servidores conservan su configuración.
 
-La prioridad es mantener el escritorio KDE/Wayland fluido mientras se usan navegador, herramientas de desarrollo, compilaciones y juegos. Los registros del 12 de noviembre de 2026 sirven como línea base, no como prueba de que una única pieza sea la causa de todos los bloqueos.
+La prioridad es mantener el escritorio KDE/Wayland fluido mientras se usan navegador, herramientas de desarrollo, compilaciones y juegos. Los registros del 12 de noviembre de 2026 y la captura del 15 de diciembre de 2026 sirven como línea base, no como prueba de que una única pieza sea la causa de todos los bloqueos.
 
 ## Cambios de esta revisión
 
@@ -33,7 +33,7 @@ Referencias:
 
 El módulo compartido activa `services.scx-loader` y selecciona `scx_cosmos`; Elytra utiliza el modo `Auto` desde `hosts/portatil/configuration.nix`. No se desactiva en esta revisión.
 
-Hay una incidencia upstream de `scx_cosmos` (#3247) que registró un `runnable task stall` y un hilo de KWin ejecutándose con clase real-time. El mantenedor explicó que el servidor de deadlines de sched_ext del kernel 7.0 mitigaba ese caso. En el `flake.lock` actual de este repositorio, `linuxPackages_latest` resuelve a Linux 7.3, por lo que esa incidencia concreta no justifica retirar ahora sched-ext. Esto no garantiza que cualquier versión o configuración de sched-ext esté libre de regresiones.
+Hay una incidencia upstream de `scx_cosmos` (#3247) que registró un `runnable task stall` y un hilo de KWin ejecutándose con clase real-time. El mantenedor explicó que el servidor de deadlines de sched_ext del kernel 7.0 mitigaba ese caso. Elytra no usa `linuxPackages_latest`: `eacnix.mode = "system"` fija el kernel firmado de Bazzite `7.2.9-ogc3.1.fc44.x86_64`, que incluye sched_ext y supera el 7.0 citado. Por eso esa incidencia concreta no justifica retirar ahora sched-ext, pero no garantiza que cualquier versión o configuración de sched-ext esté libre de regresiones.
 
 Si vuelve a haber una congelación, hay que conservar el journal de `scx_loader` y buscar mensajes `runnable task stall`, reinicios del scheduler o avisos del watchdog antes de atribuir el problema a ZRAM o a NVIDIA.
 
@@ -46,7 +46,7 @@ Referencias:
 
 Elytra tiene `zramSwap.enable = true`, algoritmo `zstd`, una capacidad lógica máxima predeterminada del 50 % (8 GiB) y ningún dispositivo de swap en disco (`swapDevices = [ ]`). Ese 50 % es un límite lógico; no reserva 8 GiB de RAM física al arrancar.
 
-En el informe aportado se observaron aproximadamente 3,3 GiB de datos almacenados en ZRAM y 935 MiB comprimidos. La presión de memoria PSI era 0 en la captura y quedaban unos 3,4 GiB disponibles. No estaba cerca de la capacidad máxima lógica y no hay evidencia de que ZRAM estuviera provocando presión sostenida en ese momento.
+En el informe aportado se observaron aproximadamente 3,3 GiB de datos almacenados en ZRAM y 935 MiB comprimidos. La presión de memoria PSI era 0 en la captura y quedaban unos 3,4 GiB disponibles. No estaba cerca de la capacidad máxima lógica y no hay evidencia de que ZRAM estuviera provocando presión sostenida en ese momento. El 15 de diciembre de 2026, sin swap en disco, ZRAM figuraba activa con zstd, 7,7 GiB de capacidad lógica y uso de 0 B en la muestra, con PSI de memoria 0.
 
 Desactivarla ahora dejaría a Elytra sin swap. Con 16 GiB y cargas de desarrollo, navegador y emuladores, eso podría adelantar situaciones de OOM en lugar de resolver los bloqueos. Se conserva `zstd`, el límite del 50 %, `vm.swappiness = 100` y `vm.page-cluster = 0`. No se cambia el algoritmo o la política de intercambio sin comparar presión de memoria, latencia y compresión durante una carga reproducible.
 
@@ -61,16 +61,18 @@ Referencia: https://docs.kernel.org/admin-guide/blockdev/zram.html
 | ZRAM | zstd, máximo lógico 50 % | Hay uso real de swap comprimido y no existe swap en disco |
 | Swappiness / page-cluster | 100 / 0 | Ajustes coherentes con swap comprimido; no se han medido beneficios de alterarlos |
 | Nix builds | 2 trabajos × 2 cores solicitados + `SCHED_IDLE` | Priorizar la respuesta del escritorio durante `nix-maintain` |
-| Scheduler | `scx_cosmos`, modo `Auto` | El kernel fijado es 7.3; se conserva y se vigila el watchdog |
-| Kernel | `linuxPackages_latest` | Mantener el soporte de hardware reciente; la revisión del lockfile resuelve a 7.3 |
-| NVIDIA | PRIME offload y Dynamic Boost | No se ha demostrado un problema de potencia sostenida ni de temperatura |
-| Térmicas | thermald + perfiles PowerDevil | CPU a unos 64 °C en la captura, sin evidencia de throttling |
+| Scheduler | `scx_cosmos`, modo `Auto` | El kernel fijado es EACNix/Bazzite 7.2.9-ogc3.1; se conserva y se vigila el watchdog |
+| Kernel | EACNix/Bazzite 7.2.9-ogc3.1 (`eacnix.mode = "system"`) | Es la selección firmada que exige la ruta EAC; no se sustituye por `linuxPackages_latest` por separado |
+| NVIDIA | PRIME offload y Dynamic Boost | No se ha demostrado un problema de potencia sostenida ni de temperatura; hallazgo de Secure Boot pendiente en `docs/eac-linux-v2.md` |
+| Térmicas | thermald + perfiles PowerDevil | CPU a unos 64 °C en la captura del 12 de noviembre y 51-57 °C el 15 de diciembre, sin evidencia de throttling |
 
 ### Por qué no se cambia systemd-oomd
 
 El diagnóstico anterior mostró PSI de memoria a cero y no registró eventos OOM/OOM-kill. Las unidades de la sesión tenían vigilancia de presión de memoria, pero no se observó el umbral mantenido necesario para que systemd-oomd actuara. Se conserva la política actual en vez de terminar procesos de forma más agresiva.
 
 ## Hallazgos del diagnóstico del 12 de noviembre de 2026
+
+Estos datos son históricos y corresponden al estado de entonces, cuando Waterfox era el navegador principal. El repositorio migró después a Firefox como navegador por defecto en Titan y Elytra; las conclusiones de entonces no se atribuyen a Firefox.
 
 - **Waterfox fue el proceso más llamativo.** Un proceso `WebExtensions` rondaba 4,2 GiB RSS y aproximadamente el 37 % de un core lógico; otros procesos de Waterfox también consumían CPU y memoria. El porcentaje de `ps` es por core, no porcentaje de toda la CPU del equipo. Esto merece revisión desde `about:processes` y `about:memory`; no se modifica la configuración del navegador a ciegas ni se atribuye el consumo a una extensión sin identificarla.
 - **RAM/ZRAM:** había memoria disponible y PSI de memoria a cero. El uso de ZRAM no demuestra por sí mismo thrashing.
@@ -79,6 +81,20 @@ El diagnóstico anterior mostró PSI de memoria a cero y no registró eventos OO
 - **Almacenamiento:** la raíz estaba al 83 % con unos 76 GB libres. Las muestras no mostraron espera de E/S sostenida que justifique cambiar ahora la optimización del almacén Nix.
 
 Estos datos son una captura puntual. Para encontrar la causa de un bloqueo hay que repetir la recogida mientras ocurre y conservar los registros del kernel y del scheduler.
+
+## Estado verificado el 15 de diciembre de 2026
+
+Comprobaciones ejecutadas en el portátil:
+
+- **Sistema:** NixOS 27.05 Axolotl, kernel EACNix/Bazzite `7.2.9-ogc3.1.fc44.x86_64`, KDE Plasma/Wayland, Firefox instalado tras la retirada de Waterfox.
+- **CPU/térmicas/scheduler:** microcódigo `0x137`, `scx_loader` activo con `scx_cosmos 1.1.8` en modo `Auto` y `sched_ext` habilitado; paquete a 51-57 °C y sin throttling evidente en la muestra. Wi-Fi RTL8852BE (`rtw89_8852be`) conectado; Bluetooth activo.
+- **Memoria:** ZRAM zstd activa, 7,7 GiB de capacidad lógica y 0 B usados en la muestra; PSI de memoria 0. Sin swap en disco.
+- **Almacenamiento:** raíz NVMe ext4 al 93 % con unos 32 GiB libres; `/boot` al 44 %. La cifra del 83 % del 12 de noviembre ya no representa el estado actual.
+- **Java:** `java` y `javac` disponibles en `/run/current-system/sw/bin/`; Temurin JDK 25.0.5.1+2 LTS (`javac 25.0.5.1`), instalado por `temurin-bin-25` en `modules/common/development.nix`. No es solo un JRE.
+- **Lock de mantenimiento:** `/run/lock/nixos-maintenance.lock` es `0660 root:users`; el usuario `juan` pertenece al grupo `users` y `flock -n` sobre el lock funciona. Las reglas tmpfiles del repositorio mantienen propietario y permisos; no requiere cambios.
+- **Secure Boot y NVIDIA:** Secure Boot está desactivado en el firmware (`SecureBoot=0`, `SetupMode=0`) y el arranque actual entra por GRUB de EACNix con `lockdown=integrity`; los módulos NVIDIA firmados por Universal Blue no están siendo aceptados y la dGPU no está en uso. Es un pendiente de intervención en firmware/claves documentado en `docs/eac-linux-v2.md`; no se desactiva el lockdown ni se cargan módulos sin firma.
+- **Servicio Horizon:** `horizon-native-mod-sdk.service` fallaba al arrancar antes de que Wi-Fi tuviera DNS (`Could not resolve hostname`). Esta rama añade reintento con límite para que no bloquee el arranque con `NetworkManager-wait-online` y que un fallo persistente quede visible. El cambio se aplicará al construir/activar la nueva generación.
+- **Entrada por defecto de systemd-boot:** la variable EFI `LoaderEntryDefault` apunta a `opensuse-tumbleweed-7.2.6-1-default-1.conf` y `LoaderConfigTimeout=8`, pese a que la configuración Nix fija `timeout=0`. Queda pendiente revisar `/boot` y las variables EFI con root/firmware y corregir la entrada de recuperación; no se modifica desde Nix.
 
 ## Recogida de datos si vuelve a ocurrir
 
@@ -99,21 +115,22 @@ journalctl -b -k -g 'sched_ext|runnable task stall|NVRM|Xid|oom|Out of memory|i9
 journalctl -b -u scx_loader.service -u nix-daemon.service --no-pager
 ```
 
-En Waterfox, abrir `about:processes` y ordenar por CPU y memoria. Anotar la pestaña o extensión asociada al proceso que crece; no basta con mirar el consumo total del navegador.
+En el navegador actual (Firefox), abrir `about:processes` y ordenar por CPU y memoria. Anotar la pestaña o extensión asociada al proceso que crece; no basta con mirar el consumo total del navegador.
 
 Para comparar el cambio de Nix, repetir el mismo mantenimiento con las mismas entradas del flake. Registrar duración, respuesta del escritorio, CPU, memoria disponible y PSI. La configuración reduce la concurrencia y baja la prioridad de las compilaciones; no promete que una aplicación con un proceso descontrolado deje de consumir recursos.
 
 ## Pendiente de medir
 
-- Identificar qué pestaña o extensión provoca el uso elevado de Waterfox.
+- Identificar qué pestaña o extensión del navegador actual provoca uso elevado de memoria o CPU.
 - Comparar latencia y frametimes con el mismo juego y escena, sin cambiar simultáneamente scheduler, GameMode o perfil energético.
 - Medir el uso de ZRAM y PSI durante una compilación que reproduzca el problema.
-- Comprobar el límite de potencia de NVIDIA bajo una carga CPU+GPU sostenida, no solo en reposo.
+- Comprobar el límite de potencia de NVIDIA bajo una carga CPU+GPU sostenida, no solo en reposo (requiere antes resolver el arranque con Secure Boot/MOK para que la dGPU cargue).
 - Medir consumo y autonomía del Wi-Fi antes de retirar las opciones de ahorro/ASPM de rtw89.
+- Completar la transición de Secure Boot/MOK y verificar la entrada systemd-boot de recuperación.
 
 ## Alcance
 
 - Cambios de configuración limitados a Elytra.
 - Titan conserva sus límites de build, su scheduler y su configuración de ZRAM.
-- No se alteran los límites de potencia NVIDIA, ACPI, kernel parameters de memoria, extensiones de Waterfox ni los parámetros de OOM sin evidencia reproducible.
+- No se alteran los límites de potencia NVIDIA, ACPI, kernel parameters de memoria, extensiones del navegador ni los parámetros de OOM sin evidencia reproducible.
 - No se ejecuta `nixos-rebuild switch` ni se despliega automáticamente.

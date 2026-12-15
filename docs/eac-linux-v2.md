@@ -46,20 +46,15 @@ El módulo de gaming compartido activa `hardware.xpadneo`, que añade un módulo
 
 El compromiso es que **Elytra utiliza el kernel Bazzite OGC también para el uso normal**, no conserva `linuxPackages_latest` como kernel de diario. Titan y el resto de hosts no cambian.
 
-## Diseño
+## Diagnóstico verificado el 15 de diciembre de 2026
 
-Elytra utiliza la ruta de arranque de `eacnix` con el kernel firmado de Bazzite y los módulos NVIDIA Open firmados por Universal Blue.
+Comprobaciones ejecutadas sin modificar el firmware ni las claves:
 
-Se elige `eacnix.mode = "system"` deliberadamente:
-
-- La RTX 5050 necesita un módulo NVIDIA compatible y firmado. El controlador habitual de NixOS se compila localmente y no está firmado por una autoridad que EAC reconozca.
-- Lanzaboote firma la cadena EFI/UKI, pero no convierte por sí solo todos los módulos externos de NixOS en módulos NVIDIA firmados y confiables.
-- La ruta de Bazzite suministra kernel, árbol de módulos y controlador NVIDIA como un conjunto firmado por las autoridades que contempla eacnix.
-- No se introduce una clave MOK propia. La única MOK añadida por esta solución es la de Universal Blue.
-
-El módulo de gaming compartido activa `hardware.xpadneo`, que añade un módulo externo compilado localmente y sin una firma aceptada. El kernel de EAC lo rechazaría bajo lockdown; por eso esta configuración lo desactiva solo en Elytra. Titan conserva xpadneo. Los mandos Bluetooth que dependan específicamente de ese controlador pueden perder funciones o dejar de funcionar; hay que probarlos con el controlador HID estándar antes de darlo por bueno.
-
-El compromiso es que **Elytra utiliza el kernel Bazzite OGC también para el uso normal**, no conserva `linuxPackages_latest` como kernel de diario. Titan y el resto de hosts no cambian.
+- `bootctl status` y el efivar `SecureBoot` muestran **Secure Boot desactivado** (`SecureBoot=0`, `SetupMode=0`) en el arranque actual, aunque `BootCurrent` apunta a la entrada EAC (`NixOS EAC` → `\EFI\eacnix\shimx64.efi`). El cargador activo es GRUB 2.12 y la línea de comandos incluye `lockdown=integrity`.
+- La RTX 5050 no tiene driver en uso y `nvidia-smi` no puede comunicarse con ella. El kernel registra `Lockdown: ... unsigned module loading is restricted` y rechaza los módulos NVIDIA Open de Bazzite; `nvidia-powerd` termina sin éxito. Los archivos `.ko.xz` están presentes, pero la confianza efectiva de la MOK de Universal Blue no se pudo verificar sin root (`mokutil` no está instalado y las variables MOK son root-only).
+- `eacnix-check` sin root devuelve `fail` en **UEFI Secure Boot** y `unknown` en **Measured boot** y **Only well-known MOKs**; el resto de comprobaciones accesibles pasan (entrada separada, TPM 2.0, kernel y módulos firmados por claves conocidas, lockdown, kexec deshabilitado, BPF LSM, IOMMU). El código de salida es 1. El estado real de medición/MOK requiere ejecutarlo con `sudo`.
+- **Causa y corrección compatible:** el arranque no está pasando por la ruta verificada de shim+GRUB con Secure Boot activado, por lo que el kernel aplica lockdown sin haber cargado la confianza MOK que necesitan los módulos de Universal Blue. No se corrige desactivando lockdown ni forzando módulos sin firma. Los pasos son los de la sección siguiente: habilitar Secure Boot en firmware, completar la inscripción de la MOK de Universal Blue si falta y arrancar desde la entrada **NixOS EAC**; después repetir `sudo eacnix-check` y comprobar que la dGPU y Prime funcionan. Es un pendiente de intervención física/firmware y reinicio, no algo que la generación Nix pueda resolver por sí sola.
+- **Entrada de recuperación systemd-boot:** las variables EFI `LoaderEntryDefault` y `LoaderConfigTimeout` apuntan a `opensuse-tumbleweed-7.2.6-1-default-1.conf` y `8`, mientras la configuración Nix fija `timeout=0`. `/boot` no es legible sin root, así que no se pudo comprobar si esa entrada sigue existiendo. Queda pendiente revisar `/boot` y las variables EFI con root/firmware y limpiar una entrada obsoleta que podría ser seleccionada por error; no se modificó desde Nix.
 
 ## Versiones fijadas por eacnix
 

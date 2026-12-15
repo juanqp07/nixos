@@ -233,6 +233,20 @@ jobs:
           test "$(nix eval --raw '.#nixosConfigurations.elytra.config.home-manager.users.juan.qt.kde.settings.powerdevilrc.Battery.Performance.PowerProfile')" = "power-saver"
           test "$(nix eval --raw '.#nixosConfigurations.elytra.config.home-manager.users.juan.qt.kde.settings.powerdevilrc.LowBattery.Performance.PowerProfile')" = "power-saver"
 
+          # Keep the SDK installer retrying early-boot DNS failures without
+          # waiting for NetworkManager-wait-online, and surface persistent failures.
+          horizon_sdk=".#nixosConfigurations.elytra.config.systemd.services.horizon-native-mod-sdk"
+          test "$(nix eval --raw "$horizon_sdk.serviceConfig.Type")" = "oneshot"
+          test "$(nix eval --raw "$horizon_sdk.serviceConfig.Restart")" = "on-failure"
+          test "$(nix eval --raw "$horizon_sdk.serviceConfig.RestartSec")" = "60s"
+          test "$(nix eval --json "$horizon_sdk.unitConfig.StartLimitIntervalSec")" = "600"
+          test "$(nix eval --json "$horizon_sdk.unitConfig.StartLimitBurst")" = "5"
+
+          # 2DAM needs a full JDK (javac), not just a JRE.
+          java_jdk="$(nix eval --raw '.#nixosConfigurations.elytra.pkgs.temurin-bin-25.outPath')"
+          elytra_packages="$(nix eval --json '.#nixosConfigurations.elytra.config.environment.systemPackages')"
+          jq -e --arg package "$java_jdk" 'index($package) != null' <<< "$elytra_packages" >/dev/null
+
           # EAC Linux v2: the complete laptop uses the signed Bazzite kernel
           # and Universal Blue's signed open NVIDIA modules. Keep these checks
           # host-scoped so the other machines remain unchanged.
