@@ -229,6 +229,10 @@ jobs:
           test "$(nix eval --raw '.#nixosConfigurations.elytra.config.zramSwap.algorithm')" = "zstd"
           test "$(nix eval --raw '.#nixosConfigurations.elytra.config.services.scx-loader.config.default_mode')" = "Auto"
           test "$(nix eval --json '.#nixosConfigurations.elytra.config.services.power-profiles-daemon.enable')" = "true"
+          # GameMode's polkit rule only authorizes members of the gamemode group
+          # to apply the CPU governor and split_lock_mitigate changes.
+          gamemode_groups="$(nix eval --json '.#nixosConfigurations.elytra.config.users.users.juan.extraGroups')"
+          jq -e 'index("gamemode") != null' <<< "$gamemode_groups" >/dev/null
           test "$(nix eval --raw '.#nixosConfigurations.elytra.config.home-manager.users.juan.qt.kde.settings.powerdevilrc.AC.Performance.PowerProfile')" = "performance"
           test "$(nix eval --raw '.#nixosConfigurations.elytra.config.home-manager.users.juan.qt.kde.settings.powerdevilrc.Battery.Performance.PowerProfile')" = "power-saver"
           test "$(nix eval --raw '.#nixosConfigurations.elytra.config.home-manager.users.juan.qt.kde.settings.powerdevilrc.LowBattery.Performance.PowerProfile')" = "power-saver"
