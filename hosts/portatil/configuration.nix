@@ -41,6 +41,12 @@
   # Perfiles energéticos AC/batería declarados en PowerDevil (Plasma 6).
   home-manager.users.juan.imports = [ ../../home/juan/laptop-power.nix ];
 
+  # GameMode crea el grupo gamemode, pero NixOS no añade usuarios a él.
+  # Su regla polkit solo permite cambiar el gobernador de CPU y
+  # split_lock_mitigate a miembros del grupo; sin esto, gamemoded falla al
+  # intentar aplicar desiredgov=performance.
+  users.users.juan.extraGroups = [ "gamemode" ];
+
   # Acceso alternativo que abre Horizon con el SDK disponible para compilar mods nativos.
   # El acceso normal de Flatpak sigue arrancando Horizon sin modo de desarrollo.
   home-manager.users.juan.xdg.desktopEntries.horizon-native-mods = {
