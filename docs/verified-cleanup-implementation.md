@@ -69,13 +69,16 @@ backend DRM. El relay `hbbs`/`hbbr` de Atlas permanece intacto.
   host añadía `juan`, que habría concedido privilegios equivalentes a root.
   La cuenta conserva `wheel` y la administración mediante `sudo`.
 - La configuración compartida expresa los umbrales base de earlyoom como
-  `lib.mkDefault`; Elytra mantiene 10 % sin recurrir a `mkForce`. El modo
-  Gaming de scx-loader es también un default, para que Elytra establezca Auto
-  sin prioridad forzada. `vm.max_map_count` ya tiene default `1048576` en el
-  módulo sysctl del nixpkgs fijado; se eliminan sus redefiniciones comunes y de
-  escritorio. El valor específico heredado del host excluido se preserva en una
-  condición de compatibilidad para no modificarlo. La capacidad ZRAM de Titan
-  usa asignación normal.
+  `lib.mkDefault`; desde la revisión de gaming del 18 de diciembre de 2026
+  Elytra ya no sobrescribe 10 %/10 % y ambos escritorios usan los umbrales
+  comunes de 5 %/5 % con `--prefer '(firefox|Web|Discord)'`. Atlas y Pico
+  conservan 5 %/5 %. El modo Gaming de scx-loader es también un default, para
+  que Elytra establezca Auto sin prioridad forzada. `vm.max_map_count` ya tiene
+  default `1048576` en el módulo sysctl del nixpkgs fijado; se eliminan sus
+  redefiniciones comunes y de escritorio. El valor específico heredado del host
+  excluido se preserva en una condición de compatibilidad para no modificarlo.
+  La capacidad ZRAM de ambos escritorios es zstd al 50 %; Titan ya no la
+  sobrescribe al 25 %.
 - Atlas deja de pasar `intel_pstate=active`: en el Alder Lake el modo activo
   es el modo predeterminado del driver cuando HWP está disponible; se conserva
   `powersave` como governor solicitado y se verifica HWP/EPP en runtime.
@@ -152,11 +155,12 @@ backend DRM. El relay `hbbs`/`hbbr` de Atlas permanece intacto.
   `authorized_keys` que permita demostrar que todos los accesos remotos están
   preparados para autenticación por clave. Deshabilitar password auth a ciegas
   puede bloquear el acceso a Atlas/Pico.
-- Se conserva `services.earlyoom` en el módulo común. Elytra mantiene umbral
-  10 %; Atlas y Pico conservan 5 %. Su impacto en procesos
-  de contenedores depende de los `oom_score_adj` y de la carga real; no se
-  debe deshabilitar ni cambiar el umbral de Atlas sin capturar eventos bajo
-  presión de memoria.
+- Se conserva `services.earlyoom` en el módulo común. Desde la revisión de
+  gaming del 18 de diciembre de 2026, Elytra y Titan comparten umbrales 5 %/5 %
+  y `--prefer '(firefox|Web|Discord)'`; Elytra ya no mantiene 10 %/10 %. Atlas
+  y Pico conservan 5 %/5 %. Su impacto en procesos de contenedores depende de
+  los `oom_score_adj` y de la carga real; no se debe deshabilitar ni cambiar el
+  umbral de Atlas sin capturar eventos bajo presión de memoria.
 - Atlas mantiene journald limitado por `SystemMaxUse=1G`; Pico mantiene
   `json-file` con rotación. No se unifican drivers sin comparar retención,
   almacenamiento, consulta de logs y consumo real.

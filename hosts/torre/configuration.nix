@@ -10,7 +10,9 @@
   imports = [ ./hardware-configuration.nix ];
   networking.hostName = "titan";
 
-  # La torre tiene más margen térmico y 32 GiB; permite paralelismo moderado sin saturar sus 12 hilos.
+  # La torre tiene más margen térmico y 16 GiB actuales (2×8); se conserva el
+  # paralelismo moderado sin saturar sus 12 hilos. Conviene no lanzar builds
+  # pesados mientras se juega; revisar max-jobs si se observa presión de RAM.
   nix.settings = {
     max-jobs = 6;
     cores = 2;
@@ -53,11 +55,10 @@
 
   # ---------------------------------------------------------
   # 3. SERVICIOS Y PAQUETES
-  # scx/gamemode/zram/inotify/bluetooth heredados de modules/desktop/
-  # zram al 25%: con 32GB físicos, 50% (16GB) es excesivo y gasta CPU.
+  # scx/gamemode/zram/inotify/bluetooth heredados de modules/desktop/:
+  # zram zstd al 50 % (~8 GiB lógicos sobre los 16 GiB actuales) y earlyoom
+  # con preferencia por Firefox/Discord antes que el juego activo.
   # ---------------------------------------------------------
-  # 25 % de capacidad máxima: 8 GiB sobre 32 GiB de RAM, sin reserva física al arranque.
-  zramSwap.memoryPercent = 25;
 
   # Inferencia local en la RX 6700 XT (RDNA2): ROCm no incluye este modelo
   # en su lista oficial de GPU soportadas; usamos el backend Vulkan de Ollama.

@@ -25,14 +25,11 @@
   # da CPU cuando no compiten con tareas interactivas de prioridad normal.
   nix.daemonCPUSchedPolicy = "idle";
 
-  # Gestión global de memoria para Elytra.
-  # common-system.nix conserva los valores generales de los demás hosts (5 %).
-  # En este portátil, empezar en 10 % permite que earlyoom envíe SIGTERM con
-  # más margen; los umbrales SIGKILL implícitos quedan en el 5 %.
-  services.earlyoom = {
-    freeMemThreshold = 10;
-    freeSwapThreshold = 10;
-  };
+  # Elytra hereda la política común de earlyoom (umbrales de 5 % para memoria y
+  # swap) y la preferencia por cerrar antes Firefox/Discord definida en
+  # modules/desktop/. No se fuerza un umbral local de 10 %: con 16 GiB y un
+  # juego de ~8 GiB adelantaría el SIGTERM al juego antes de que la presión
+  # fuera crítica.
 
   # Elytra conserva scx_cosmos en modo Auto (sin argumentos de perfil Gaming).
   # Titan hereda el modo Gaming (-s 700) del módulo compartido.
