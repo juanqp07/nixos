@@ -227,6 +227,12 @@ jobs:
           test "$(nix eval --raw '.#nixosConfigurations.elytra.config.nix.daemonCPUSchedPolicy')" = "idle"
           test "$(nix eval --json '.#nixosConfigurations.elytra.config.zramSwap.enable')" = "true"
           test "$(nix eval --raw '.#nixosConfigurations.elytra.config.zramSwap.algorithm')" = "zstd"
+          test "$(nix eval --json '.#nixosConfigurations.elytra.config.zramSwap.memoryPercent')" = "50"
+          test "$(nix eval --json '.#nixosConfigurations.elytra.config.services.earlyoom.enable')" = "true"
+          test "$(nix eval --json '.#nixosConfigurations.elytra.config.services.earlyoom.freeMemThreshold')" = "5"
+          test "$(nix eval --json '.#nixosConfigurations.elytra.config.services.earlyoom.freeSwapThreshold')" = "5"
+          earlyoom_args="$(nix eval --json '.#nixosConfigurations.elytra.config.services.earlyoom.extraArgs')"
+          jq -e 'index("--prefer") != null and index("(firefox|Web|Discord)") != null' <<< "$earlyoom_args" >/dev/null
           test "$(nix eval --raw '.#nixosConfigurations.elytra.config.services.scx-loader.config.default_mode')" = "Auto"
           test "$(nix eval --json '.#nixosConfigurations.elytra.config.services.power-profiles-daemon.enable')" = "true"
           # GameMode's polkit rule only authorizes members of the gamemode group
@@ -344,6 +350,33 @@ jobs:
         if: matrix.host == 'titan'
         run: |
           test "$(nix eval --raw '.#nixosConfigurations.titan.config.nix.daemonCPUSchedPolicy')" = "idle"
+
+      - name: Verify Titan gaming memory policy
+        if: matrix.host == 'titan'
+        run: |
+          test "$(nix eval --json '.#nixosConfigurations.titan.config.zramSwap.enable')" = "true"
+          test "$(nix eval --raw '.#nixosConfigurations.titan.config.zramSwap.algorithm')" = "zstd"
+          test "$(nix eval --json '.#nixosConfigurations.titan.config.zramSwap.memoryPercent')" = "50"
+          test "$(nix eval --json '.#nixosConfigurations.titan.config.services.earlyoom.enable')" = "true"
+          test "$(nix eval --json '.#nixosConfigurations.titan.config.services.earlyoom.freeMemThreshold')" = "5"
+          test "$(nix eval --json '.#nixosConfigurations.titan.config.services.earlyoom.freeSwapThreshold')" = "5"
+          earlyoom_args="$(nix eval --json '.#nixosConfigurations.titan.config.services.earlyoom.extraArgs')"
+          jq -e 'index("--prefer") != null and index("(firefox|Web|Discord)") != null' <<< "$earlyoom_args" >/dev/null
+
+      - name: Verify unchanged server memory policy
+        if: matrix.host == 'atlas' || matrix.host == 'pico'
+        run: |
+          host="${{ matrix.host }}"
+          case "$host" in
+            atlas) zram_percent=75 ;;
+            pico) zram_percent=50 ;;
+            *) echo "::error::Unexpected server host: $host"; exit 1 ;;
+          esac
+          test "$(nix eval --raw ".#nixosConfigurations.$host.config.zramSwap.algorithm")" = "lz4"
+          test "$(nix eval --json ".#nixosConfigurations.$host.config.zramSwap.memoryPercent")" = "$zram_percent"
+          test "$(nix eval --json ".#nixosConfigurations.$host.config.services.earlyoom.freeMemThreshold")" = "5"
+          test "$(nix eval --json ".#nixosConfigurations.$host.config.services.earlyoom.freeSwapThreshold")" = "5"
+          test "$(nix eval --json ".#nixosConfigurations.$host.config.services.earlyoom.extraArgs")" = "[]"
 
       - name: Verify Atlas runner and BuildKit lifecycle
         if: matrix.host == 'atlas'

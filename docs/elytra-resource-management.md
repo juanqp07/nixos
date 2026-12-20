@@ -4,6 +4,17 @@ Auditoría específica de **Elytra** (Lenovo LOQ Essential 15IRX11, Intel Core i
 
 La prioridad es mantener el escritorio KDE/Wayland fluido mientras se usan navegador, herramientas de desarrollo, compilaciones y juegos. Los registros del 12 de noviembre de 2026 y la captura del 15 de diciembre de 2026 sirven como línea base, no como prueba de que una única pieza sea la causa de todos los bloqueos.
 
+## Revisión de memoria para gaming (18 de diciembre de 2026)
+
+La política compartida de escritorio en `modules/desktop/gaming.nix` se ajusta tras un kill real de `earlyoom` sobre Overwatch 2 en Titan:
+
+- ZRAM `zstd` al 50 % en ambos escritorios (16 GiB → ~8 GiB lógicos). Se elimina la excepción local de Titan al 25 % (~4 GiB), que se llenaba durante la partida.
+- `earlyoom` conserva los umbrales comunes de 5 %/5 % (SIGKILL implícito al 2,5 %/2,5 %) y añade `--prefer '(firefox|Web|Discord)'`: si hay que matar, elige antes Firefox/Discord que el juego activo. No se usa `--ignore`, de modo que el juego sigue siendo candidato si no queda otro consumidor.
+- Elytra deja de sobrescribir los umbrales locales a 10 %/10 %. Con 16 GiB y un juego de ~8 GiB, ese 10 % podía adelantar el SIGTERM al juego.
+- Atlas y Pico no cambian: conservan `earlyoom` en 5 %/5 %, zram `lz4` al 75 % y 50 % respectivamente, y `vm.overcommit_memory = 1` solo en Atlas.
+
+Esta revisión es solo de configuración hasta que se aplique y valide la generación; el monitor de Titan registró el kill con 4,74 % de memoria disponible y 0,01 % de swap libre, sin fallos de MCE/EDAC ni reinicios de `amdgpu`.
+
 ## Cambios de esta revisión
 
 ### 1. Nix: ejecutar compilaciones como carga de fondo
@@ -56,7 +67,7 @@ Referencia: https://docs.kernel.org/admin-guide/blockdev/zram.html
 
 | Área | Configuración | Motivo |
 |---|---|---|
-| earlyoom | Umbrales locales de 10 % para memoria y swap | Mantener margen para actuar antes de una situación crítica; no se observaron kills en el informe |
+| earlyoom | Umbrales comunes de 5 %/5 % y `--prefer '(firefox|Web|Discord)'` | La revisión del 18 de diciembre dejó de usar 10 %/10 % en Elytra y protege al juego de un kill prematuro; SIGKILL implícito al 2,5 % |
 | systemd-oomd | Política existente | PSI de memoria a cero en la captura; no hay base para hacerla más agresiva |
 | ZRAM | zstd, máximo lógico 50 % | Hay uso real de swap comprimido y no existe swap en disco |
 | Swappiness / page-cluster | 100 / 0 | Ajustes coherentes con swap comprimido; no se han medido beneficios de alterarlos |

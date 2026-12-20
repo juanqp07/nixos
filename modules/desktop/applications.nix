@@ -161,6 +161,7 @@
       "io.github.dvlv.boxbuddyrs"
       "io.github.totoshko88.RustConn"
       "app.xmcl.voxelum"
+      "com.github.tchx84.Flatseal"
 
       # Cliente nativo oficial de NVIDIA GeForce NOW para Linux.
       {

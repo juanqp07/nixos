@@ -61,8 +61,21 @@
   zramSwap = {
     enable = true;
     algorithm = "zstd";
-    # Usa el default upstream del módulo NixOS (50 %); Titan lo sobrescribe.
+    # Ambos escritorios tienen 16 GiB: 50 % son ~8 GiB lógicos de swap
+    # comprimida. Es un límite lógico sin reserva física en el arranque; el
+    # límite anterior de Titan (25 %, ~4 GiB) se llenaba durante las partidas.
+    memoryPercent = 50;
   };
+
+  # earlyoom conserva los umbrales comunes (5 % de memoria disponible y 5 % de
+  # swap libre; SIGKILL implícito al 2,5 %). Con 16 GiB y un juego de ~8 GiB,
+  # preferir Firefox y Discord hace que el fondo que consume GiB sea el primer
+  # candidato antes que el juego. No se usa --ignore (excluye procesos del
+  # candidato); el juego sigue siendo elegible si no queda otro consumidor.
+  services.earlyoom.extraArgs = [
+    "--prefer"
+    "(firefox|Web|Discord)"
+  ];
 
   # scx-loader sustituye al módulo services.scx eliminado en nixpkgs.
   # Gaming es el default compartido; Elytra selecciona Auto en su host.

@@ -3,6 +3,8 @@
 **Revisión:** 29 de octubre de 2026  
 **Alcance:** revisión estática del flake y de sus cinco hosts. No se ha accedido a las máquinas en ejecución ni se han medido FPS, latencias, consumo, temperaturas, transcodificación o cortes de audio. Por eso este documento separa los ajustes respaldados por documentación de los que necesitan una prueba física.
 
+> **Actualización de política gaming (18 de diciembre de 2026):** ambos escritorios usan ahora ZRAM `zstd` al 50 % (~8 GiB lógicos sobre 16 GiB) y `earlyoom` con umbrales 5 %/5 % más `--prefer '(firefox|Web|Discord)'` en `modules/desktop/gaming.nix`. Atlas y Pico conservan su política de servidor sin cambios. El detalle y la evidencia del kill de Overwatch están en `docs/elytra-resource-management.md`.
+
 ## Cambios aplicados en esta revisión
 
 ### Política común de memoria con zram
