@@ -78,7 +78,6 @@
     yt-dlp
     ffmpeg
     streamlink
-    gopeed
     supersonic
     feishin
     musicpresence
@@ -162,6 +161,8 @@
       "io.github.totoshko88.RustConn"
       "app.xmcl.voxelum"
       "com.github.tchx84.Flatseal"
+      "com.gopeed.Gopeed"
+      "net.agalwood.Motrix"
 
       # Cliente nativo oficial de NVIDIA GeForce NOW para Linux.
       {
