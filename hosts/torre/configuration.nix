@@ -117,6 +117,11 @@
     vulkan-tools
     amdgpu_top
 
+    # VODKA Linux: UMU ejecuta el runtime Windows a través de Proton.
+    umu-launcher
+    # Instala el compilador D3D verificado que requiere VODKA.
+    cabextract
+
     # Aplicación declarativa compartida con Elytra.
     (callPackage ../../packages/nori.nix { })
     # Cliente de terminal de Nori.
