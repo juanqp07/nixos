@@ -58,18 +58,9 @@
       webkitgtk_4_1
       libsoup_3
       glib
-      glib-networking
-      cairo
-      gdk-pixbuf
-      libx11
       dbus
-      gsettings-desktop-schemas
-      libayatana-appindicator
-      libGL
-      libxi
-      librsvg
-      xdotool
-      stdenv.cc.cc.lib
+      gdk-pixbuf
+      cairo
     ];
   };
 
