@@ -56,6 +56,11 @@
     libraries = with pkgs; [
       gtk3
       webkitgtk_4_1
+      libsoup_3
+      glib
+      dbus
+      gdk-pixbuf
+      cairo
     ];
   };
 
