@@ -49,6 +49,16 @@
     enable32Bit = true;
   };
 
+  # El launcher precompilado de VODKA usa el cargador ELF tradicional de Linux.
+  # nix-ld le proporciona bibliotecas GTK/WebKit sin alterar el binario upstream.
+  programs.nix-ld = {
+    enable = true;
+    libraries = with pkgs; [
+      gtk3
+      webkitgtk_4_1
+    ];
+  };
+
   environment.variables = {
     "HSA_OVERRIDE_GFX_VERSION" = "10.3.0";
   };
