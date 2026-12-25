@@ -53,6 +53,7 @@
     telegram-desktop
     vesktop
     discord
+    fluxer-bin
     pi-coding-agent
 
     # Ofimática e idiomas.
