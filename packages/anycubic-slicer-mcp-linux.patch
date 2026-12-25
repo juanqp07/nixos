@@ -1,0 +1,1333 @@
+diff --git a/anycubic_slicer_mcp/cloud_api.py b/anycubic_slicer_mcp/cloud_api.py
+new file mode 100644
+index 0000000..0aaaec5
+--- /dev/null
++++ b/anycubic_slicer_mcp/cloud_api.py
+@@ -0,0 +1,971 @@
++"""Direct Anycubic Cloud client: printer status, control and cloud printing without the slicer window.
++
++The macOS-only cloud tools drive the signed-in slicer window (screenshots + OCR + clicks). This module
++does the same work headless on any OS by calling the Anycubic Cloud HTTP API that the Slicer Next app
++and the phone app use:
++
++- Login: the slicer already holds a Casdoor access token after sign-in. The app logs it in its debug
++  log (``id_token=...``) and may keep it in its config file; this module reads it, exchanges it once
++  for a workbench session token at ``/v3/public/loginWithAccessToken`` and caches only that session
++  token in the MCP state dir. Nothing is hard-coded: if the token is gone the user signs in again.
++- Status: printers, loaded ACE slots (material, colour, remaining), temperatures and the latest job
++  (state, progress, layers, time left) from the cloud HTTP endpoints.
++- Start print: upload the sliced ``.gcode.3mf`` to the account cloud shelf, wait for the cloud to
++  parse it (``gcode_id``), read its ``slice_param`` and send order 1 (START_PRINT) with the explicit
++  ACE slot mapping (``ams_index`` is 0-based, display slot N = ``ams_index`` N-1).
++- Pause/resume/stop: order 2/3/4 on the current job.
++
++Every action that changes the printer (start, pause, resume, stop) is refused unless the caller
++passes ``confirm=True``; server.py only does that after the user said yes.
++"""
++from __future__ import annotations
++
++import base64
++import hashlib
++import json
++import os
++import re
++import time
++import uuid
++import zipfile
++from datetime import datetime
++from pathlib import Path
++from typing import Any
++
++import httpx
++
++from .install import FLATPAK_IDS, Install, find_install, state_dir
++
++REGION = (os.environ.get("ANYCUBIC_CLOUD_REGION") or "en").strip().lower()
++if REGION in ("cn", "china", "zh"):
++    BASE_URL = "https://cloud-platform.anycubicloud.com/p/p/workbench/api"
++    AUTH_ORIGIN = "https://uc.makeronline.cn"
++    XX_IS_CN = "1"
++else:
++    BASE_URL = "https://cloud-universe.anycubic.com/p/p/workbench/api"
++    AUTH_ORIGIN = "https://uc.makeronline.com"
++    XX_IS_CN = "0"
++
++APP_ID = "f9b3528877c94d5c9c5af32245db46ef"
++APP_SECRET = "0cf75926606049a3937f56b0373b99fb"
++APP_VERSION = "V3.0.0"
++USER_AGENT = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
++              "(KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36")
++
++ORDER_START, ORDER_PAUSE, ORDER_RESUME, ORDER_STOP = 1, 2, 3, 4
++ACTIVE_STATES = {
++    "printing", "paused", "pausing", "resuming", "preparing", "heating", "preheating", "leveling",
++    "levelling", "downloading", "uploading", "checking", "slicing", "copying", "waiting", "calibrating",
++    "auto_leveling", "vibrating", "flow_calibrating", "busy",
++}
++_JWT_RE = re.compile(r"eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+")
++_EMPTY_RGB = (-2, -2, -2)
++
++
++class CloudError(ValueError):
++    """Anycubic Cloud refused, is unreachable or no login is available."""
++
++
++# ------------------------------------------------------------------ login token discovery
++def _claims(token: str) -> dict[str, Any]:
++    try:
++        part = token.split(".")[1]
++        part += "=" * (-len(part) % 4)
++        return json.loads(base64.urlsafe_b64decode(part))
++    except Exception:  # noqa: BLE001
++        return {}
++
++
++def _usable(token: str) -> bool:
++    """A Casdoor access token, not expired (with a minute of margin)."""
++    c = _claims(token)
++    exp = c.get("exp")
++    kind = str(c.get("tokenType") or c.get("token_type") or "access-token")
++    return (isinstance(exp, (int, float)) and exp > time.time() + 60
++            and kind in ("access-token", "access_token", ""))
++
++
++def find_access_token(install: Install | None = None) -> str:
++    """The slicer's Anycubic Cloud access token: env var, config file or the app's debug log."""
++    env = (os.environ.get("ANYCUBIC_CLOUD_TOKEN") or "").strip()
++    if env:
++        return env
++    inst = install or find_install()
++    found: list[tuple[float, str]] = []
++
++    def scan_text(text: str) -> None:
++        for tok in set(_JWT_RE.findall(text)):
++            if _usable(tok):
++                found.append((float(_claims(tok).get("exp") or 0), tok))
++
++    # The app's config file sometimes holds the token in clear text (older Windows builds).
++    cfg = inst.config_file
++    try:
++        if cfg.is_file() and cfg.stat().st_size < 8 * 1024 * 1024:
++            scan_text(cfg.read_text(encoding="utf-8", errors="replace"))
++    except OSError:
++        pass
++
++    # After sign-in the app logs `id_token=...` in its debug log; newest logs first.
++    extra = (os.environ.get("ANYCUBIC_CLOUD_LOGDIR") or "").strip()
++    log_dirs = [Path(extra)] if extra else []
++    log_dirs += [inst.data_dir / "log", Path.home() / ".config" / "AnycubicSlicerNext" / "log"]
++    for fid in FLATPAK_IDS:
++        log_dirs.append(Path.home() / ".var" / "app" / fid / "config" / "AnycubicSlicerNext" / "log")
++    seen: set[Path] = set()
++    for d in log_dirs:
++        if not d.is_dir():
++            continue
++        for f in sorted(d.glob("debug_*.log"), key=lambda p: p.stat().st_mtime, reverse=True)[:12]:
++            if f in seen:
++                continue
++            seen.add(f)
++            try:
++                with f.open("rb") as fh:
++                    fh.seek(max(0, f.stat().st_size - 4 * 1024 * 1024))
++                    scan_text(fh.read().decode("utf-8", errors="replace"))
++            except OSError:
++                continue
++
++    if found:
++        # Newest login wins: the token with the latest expiry.
++        return max(found, key=lambda t: t[0])[1]
++    raise CloudError(
++        "No Anycubic Cloud login found. Open Anycubic Slicer Next, sign in to your Anycubic account "
++        "(it keeps the login), or set ANYCUBIC_CLOUD_TOKEN to a slicer access token.")
++
++
++# ------------------------------------------------------------------ session cache
++def _cache_file() -> Path:
++    d = state_dir()
++    d.mkdir(parents=True, exist_ok=True)
++    return d / "cloud_session.json"
++
++
++def _load_cache() -> dict[str, Any]:
++    try:
++        return json.loads(_cache_file().read_text(encoding="utf-8"))
++    except Exception:  # noqa: BLE001
++        return {}
++
++
++def _save_cache(data: dict[str, Any]) -> None:
++    p = _cache_file()
++    try:
++        p.write_text(json.dumps(data), encoding="utf-8")
++        os.chmod(p, 0o600)
++    except OSError:
++        pass
++
++
++def _clear_cache() -> None:
++    try:
++        _cache_file().unlink(missing_ok=True)
++    except OSError:
++        pass
++
++
++# ------------------------------------------------------------------ HTTP client
++class CloudClient:
++    """Minimal signed Anycubic Cloud workbench API client (context manager)."""
++
++    def __init__(self, install: Install | None = None, timeout: float = 30.0):
++        self.install = install or find_install()
++        self._http = httpx.Client(timeout=timeout, follow_redirects=True)
++        self._session: str | None = None
++        self._mode: str | None = None
++        self._user: dict[str, Any] = {}
++
++    def close(self) -> None:
++        self._http.close()
++
++    def __enter__(self) -> "CloudClient":
++        return self
++
++    def __exit__(self, *exc: Any) -> None:
++        self.close()
++
++    @staticmethod
++    def _signed_headers(token: str | None = None) -> dict[str, str]:
++        nonce = str(uuid.uuid1())
++        ts = int(time.time() * 1000)
++        sig = hashlib.md5(f"{APP_ID}{ts}{APP_VERSION}{APP_SECRET}{nonce}{APP_ID}".encode()).hexdigest()
++        headers = {
++            "Xx-Device-Type": "pcf",
++            "Xx-Is-Cn": XX_IS_CN,
++            "Xx-Nonce": nonce,
++            "Xx-Signature": sig,
++            "Xx-Timestamp": str(ts),
++            "Xx-Version": APP_VERSION,
++            "Content-Type": "application/json",
++            "XX-LANGUAGE": "US",
++            "User-Agent": USER_AGENT,
++            "Origin": AUTH_ORIGIN,
++        }
++        if token:
++            headers["XX-Token"] = token
++        return headers
++
++    def _raw(self, method: str, path: str, *, body: Any = None, query: dict[str, Any] | None = None,
++             token: str | None = None) -> dict[str, Any]:
++        url = BASE_URL + path
++        headers = self._signed_headers(token)
++        try:
++            if method.upper() == "GET":
++                r = self._http.get(url, params=query, headers=headers)
++            else:
++                payload = json.dumps({} if body is None else body)
++                r = self._http.post(url, params=query, content=payload, headers=headers)
++        except httpx.HTTPError as e:
++            raise CloudError(f"Anycubic Cloud request failed ({path}): {e}") from None
++        try:
++            data = r.json()
++        except ValueError:
++            raise CloudError(f"Anycubic Cloud HTTP {r.status_code} on {path}: {r.text[:200]}") from None
++        if not isinstance(data, dict):
++            raise CloudError(f"Anycubic Cloud returned an unexpected reply on {path}.")
++        return data
++
++    def _ensure_login(self, force: bool = False) -> str:
++        if self._session and not force:
++            return self._session
++        access = find_access_token(self.install)
++        fp = hashlib.sha256(access.encode()).hexdigest()[:16]
++        if not force:
++            cached = _load_cache()
++            if cached.get("access_fp") == fp and cached.get("session"):
++                self._session = cached["session"]
++                self._mode = cached.get("mode", "slicer")
++                self._user = cached.get("user") or {}
++                return self._session
++        resp = self._raw("POST", "/v3/public/loginWithAccessToken",
++                         body={"device_type": "pcf", "access_token": access})
++        data = resp.get("data") if isinstance(resp.get("data"), dict) else None
++        if data and data.get("token"):
++            session, user, mode = data["token"], data.get("user") or {}, "slicer"
++        else:
++            msg = str(resp.get("msg") or "")
++            # Slicer Next 2.0.0.3+ no longer exchanges the token ("Failed to get user info");
++            # its account JWT is accepted directly as XX-Token by the /v2 and /work routes.
++            if data is None or "user info" in msg.lower():
++                session, user, mode = access, {}, "direct"
++            else:
++                raise CloudError(f"Anycubic Cloud login failed: {msg or resp.get('code')}")
++        self._session, self._user, self._mode = session, user, mode
++        _save_cache({"access_fp": fp, "session": session, "mode": mode,
++                     "user": {k: user.get(k) for k in ("id", "user_email", "user_nickname") if user.get(k)},
++                     "saved_at": int(time.time())})
++        return session
++
++    def _api(self, method: str, path: str, *, body: Any = None, query: dict[str, Any] | None = None,
++             with_token: bool = True, retry: bool = True) -> dict[str, Any]:
++        token = self._ensure_login() if with_token else None
++        js = self._raw(method, path, body=body, query=query, token=token)
++        expired = (js.get("code") == 10001
++                   or ("expired" in str(js.get("msg") or "").lower() and js.get("data") is None))
++        if with_token and retry and expired:
++            _clear_cache()
++            self._session = None
++            if self._mode == "direct":
++                raise CloudError("The Anycubic Cloud login has expired. Sign in again in Anycubic Slicer Next.")
++            self._ensure_login(force=True)
++            return self._api(method, path, body=body, query=query, with_token=True, retry=False)
++        return js
++
++    @staticmethod
++    def _require_data(js: dict[str, Any], what: str) -> Any:
++        if js.get("code") != 1 or js.get("data") is None:
++            raise CloudError(f"{what}: {js.get('msg') or 'no reply'} (code {js.get('code')})")
++        return js["data"]
++
++    # ------------------------------------------------------------------ reads
++    def user_info(self) -> dict[str, Any]:
++        data = self._require_data(self._api("GET", "/user/profile/userInfo"), "Anycubic Cloud account")
++        self._user = data
++        return data
++
++    def printers(self) -> list[dict[str, Any]]:
++        data = self._api("GET", "/work/printer/getPrinters").get("data")
++        if not isinstance(data, list) or not data:
++            data = self._api("GET", "/v2/printer/printersStatus").get("data")
++        return data if isinstance(data, list) else []
++
++    def pick_printer(self, name: str | None = None) -> dict[str, Any]:
++        ps = self.printers()
++        if not ps:
++            raise CloudError("No printer is bound to this Anycubic Cloud account. Check the account the slicer "
++                             "is signed in to, or turn LAN mode off so the printer stays on the cloud.")
++        if not name:
++            return ps[0]
++        q = name.strip().lower()
++        hits = [p for p in ps
++                if q in str(p.get("name", "")).lower() or q in str(p.get("model", "")).lower()
++                or q == str(p.get("key", "")).lower() or q == str(p.get("id", ""))]
++        if not hits:
++            names = "; ".join(f"{p.get('name')} ({p.get('model')})" for p in ps)
++            raise CloudError(f"No cloud printer matches '{name}'. Printers on the account: {names}")
++        if len(hits) > 1:
++            names = "; ".join(f"{p.get('name')} ({p.get('model')})" for p in hits)
++            raise CloudError(f"'{name}' matches several cloud printers: {names}. Give the full name.")
++        return hits[0]
++
++    def latest_project(self, printer_id: Any) -> dict[str, Any] | None:
++        js = self._api("GET", "/work/project/getProjects",
++                       query={"printer_id": str(printer_id), "page": 1, "page_size": 1})
++        rows = js.get("data")
++        if not (isinstance(rows, list) and rows):
++            return None
++        proj = dict(rows[0])
++        pid = proj.get("id")
++        if pid:
++            try:
++                info = self._api("GET", "/v2/project/info", query={"id": str(pid)}).get("data")
++            except CloudError:
++                info = None
++            if isinstance(info, dict):
++                for k in ("device_message", "temp", "progress", "print_status", "remain_time", "total_time",
++                          "pause", "material", "fan_speed_pct", "print_speed_mode"):
++                    if info.get(k) is not None:
++                        proj[k] = info[k]
++        return proj
++
++    def file_by_id(self, cloud_file_id: int) -> dict[str, Any] | None:
++        for body in ({"page": 1, "limit": 20}, {"page": 1, "limit": 20, "printable": 1, "machine_type": 0}):
++            js = self._api("POST", "/work/index/files", body=body)
++            rows = js.get("data")
++            if isinstance(rows, dict):
++                rows = rows.get("list")
++            if isinstance(rows, list):
++                for f in rows:
++                    if int(f.get("id") or 0) == int(cloud_file_id):
++                        return f
++        return None
++
++    def gcode_info(self, gcode_id: int) -> dict[str, Any] | None:
++        js = self._api("GET", "/work/gcode/infoFdm", query={"id": str(gcode_id)})
++        data = js.get("data")
++        return data if isinstance(data, dict) else None
++
++
++# ------------------------------------------------------------------ helpers
++def _fmt_duration(seconds: Any) -> str | None:
++    try:
++        s = int(float(seconds))
++    except (TypeError, ValueError):
++        return None
++    if s <= 0:
++        return None
++    h, rem = divmod(s, 3600)
++    m, sec = divmod(rem, 60)
++    if h:
++        return f"{h}h {m:02d}m"
++    if m:
++        return f"{m}m {sec:02d}s"
++    return f"{sec}s"
++
++
++def _iso(ts: Any) -> str | None:
++    try:
++        return datetime.fromtimestamp(float(ts)).strftime("%Y-%m-%d %H:%M")
++    except (TypeError, ValueError, OSError):
++        return None
++
++
++def _parse_dm(proj: dict[str, Any] | None) -> dict[str, Any]:
++    if not proj:
++        return {}
++    dm = proj.get("device_message")
++    if isinstance(dm, str):
++        try:
++            dm = json.loads(dm)
++        except ValueError:
++            dm = {}
++    return dm if isinstance(dm, dict) else {}
++
++
++def _rgb_hex(rgb: list[int]) -> str:
++    return "#%02X%02X%02X" % tuple(max(0, min(255, int(c))) for c in rgb[:3])
++
++
++def printer_slots(printer: dict[str, Any]) -> list[dict[str, Any]]:
++    """The ACE slots as reported by the cloud, numbered 1..N (display numbering)."""
++    slots: list[dict[str, Any]] = []
++    boxes = printer.get("multi_color_box") or []
++    for bi, box in enumerate(boxes):
++        for pos, s in enumerate(box.get("slots") or []):
++            try:
++                idx = int(s.get("index", pos))
++            except (TypeError, ValueError):
++                idx = pos
++            colour = s.get("color") or []
++            if not (isinstance(colour, list) and len(colour) >= 3 and all(isinstance(c, (int, float)) and c >= 0
++                                                                          for c in colour[:3])):
++                continue
++            rgb = [int(c) for c in colour[:3]]
++            slots.append({
++                "slot": bi * 4 + idx + 1,
++                "material": str(s.get("type") or "?").upper(),
++                "brand": s.get("brand_name") or "",
++                "color": _rgb_hex(rgb),
++                "rgb": rgb,
++                "percent": s.get("consumables_percent"),
++                "sku": s.get("sku") or "",
++            })
++    if not slots:  # older payloads only list the slot colours
++        for i, colour in enumerate((printer.get("color") or [])[:4]):
++            if isinstance(colour, list) and len(colour) >= 3 and all(
++                    isinstance(c, (int, float)) and c >= 0 for c in colour[:3]):
++                rgb = [int(c) for c in colour[:3]]
++                slots.append({"slot": i + 1, "material": "?", "brand": "", "color": _rgb_hex(rgb), "rgb": rgb,
++                              "percent": None, "sku": ""})
++    return slots
++
++
++def printer_busy(printer: dict[str, Any], proj: dict[str, Any] | None, dm: dict[str, Any]) -> bool:
++    try:
++        is_printing = int(printer.get("is_printing") or 0)
++    except (TypeError, ValueError):
++        is_printing = 0
++    state = str(dm.get("state") or "").lower()
++    if is_printing == 2 or is_printing == 3:
++        return True
++    if is_printing == 1:
++        return False
++    return state in ACTIVE_STATES
++
++
++def _printer_report(client: CloudClient, name: str | None = None) -> dict[str, Any]:
++    p = client.pick_printer(name)
++    proj = client.latest_project(p.get("id"))
++    return {"printer": p, "project": proj, "dm": _parse_dm(proj)}
++
++
++def cloud_status(install: Install | None = None, camera: bool = False, printer: str | None = None) -> dict[str, Any]:
++    """Read a cloud printer through the API: state, job, temperatures, slots and latest print."""
++    with CloudClient(install) as client:
++        rep = _printer_report(client, printer)
++        p, proj, dm = rep["printer"], rep["project"], rep["dm"]
++        busy = printer_busy(p, proj, dm)
++        online = p.get("device_status") in (1, "1", None)
++        state = str(dm.get("state") or "").lower() if busy else ""
++        if not online and not busy:
++            state = "offline"
++        elif busy:
++            state = state if state in ACTIVE_STATES or state else "printing"
++        else:
++            state = "idle"
++        out: dict[str, Any] = {
++            "source": "Anycubic Cloud API (direct; works without the slicer window)",
++            "printer": p.get("name") or p.get("model"),
++            "model": p.get("model"),
++            "printer_id": p.get("id"),
++            "online": bool(online),
++            "printer_state": state,
++            "firmware": ((p.get("version") or {}).get("firmware_version")
++                         if isinstance(p.get("version"), dict) else p.get("firmware_version")),
++            "slots": printer_slots(p),
++            "slots_note": "Slot numbers are the ACE's 1-based order as reported by Anycubic Cloud.",
++        }
++        # Temperatures: project info has current and target; the printer record only current.
++        temp = proj.get("temp") if isinstance(proj.get("temp"), dict) else {}
++        param = p.get("parameter") if isinstance(p.get("parameter"), dict) else {}
++        cur_n = temp.get("curr_nozzle_temp", param.get("curr_nozzle_temp"))
++        cur_b = temp.get("curr_hotbed_temp", param.get("curr_hotbed_temp"))
++        if cur_n is not None:
++            out["nozzle"] = {"now_c": cur_n}
++            if temp.get("target_nozzle_temp") is not None and busy:
++                out["nozzle"]["target_c"] = temp.get("target_nozzle_temp")
++        if cur_b is not None:
++            out["bed"] = {"now_c": cur_b}
++            if temp.get("target_hotbed_temp") is not None and busy:
++                out["bed"]["target_c"] = temp.get("target_hotbed_temp")
++        if busy and proj:
++            job_name = dm.get("filename") or proj.get("gcode_name")
++            out["job"] = job_name
++            out["job_status"] = state
++            progress = proj.get("progress", dm.get("progress"))
++            if progress is not None:
++                out["progress_percent"] = int(progress)
++            if dm.get("curr_layer") is not None:
++                out["layer"] = dm.get("curr_layer")
++            if dm.get("total_layers") is not None:
++                out["layers"] = dm.get("total_layers")
++            remaining = _fmt_duration(dm.get("remain_time", proj.get("remain_time")))
++            if remaining and int(dm.get("remain_time", proj.get("remain_time")) or 0) > 0:
++                out["remaining"] = remaining
++            if proj.get("total_time") is not None:
++                out["total_time"] = proj.get("total_time")
++            if proj.get("fan_speed_pct") is not None:
++                out["part_fan_percent"] = proj.get("fan_speed_pct")
++            if proj.get("material") is not None:
++                out["job_material_g"] = proj.get("material")
++        elif proj:
++            out["last_print"] = {
++                "job": dm.get("filename") or proj.get("gcode_name"),
++                "state": dm.get("state") or ("finished" if proj.get("print_status") == 2 else None),
++                "progress_percent": proj.get("progress", dm.get("progress")),
++                "finished_at": _iso(proj.get("end_time")),
++                "material_g": proj.get("material"),
++            }
++        if camera:
++            out["camera"] = ("Direct cloud mode can't stream the camera (Agora/Shengwang signalling is not "
++                             "implemented here). Use LAN printer_camera_snapshot or the workbench in the slicer app.")
++        out["note"] = ("Read from the Anycubic Cloud HTTP API using the slicer's sign-in; no window needed. "
++                       "The cloud updates the job state a few seconds after the printer reports.")
++        return out
++
++
++# ------------------------------------------------------------------ control
++def cloud_control(install: Install | None, action: str, confirm: bool = False,
++                  printer: str | None = None) -> dict[str, Any]:
++    """Pause, resume or stop the cloud print, gated by confirm."""
++    act = (action or "").strip().lower()
++    if act not in ("pause", "resume", "stop"):
++        raise CloudError("action must be 'pause', 'resume' or 'stop'.")
++    order = {"pause": ORDER_PAUSE, "resume": ORDER_RESUME, "stop": ORDER_STOP}[act]
++    with CloudClient(install) as client:
++        rep = _printer_report(client, printer)
++        p, proj, dm = rep["printer"], rep["project"], rep["dm"]
++        busy = printer_busy(p, proj, dm)
++        state = str(dm.get("state") or "").lower() if busy else "idle"
++        name = p.get("name") or p.get("model")
++        job = dm.get("filename") or (proj or {}).get("gcode_name")
++        if not busy:
++            raise CloudError(f"{name} is idle; there is no print to {act}.")
++        if not proj or not proj.get("id"):
++            raise CloudError(f"{name} is busy but the cloud did not report the current job id.")
++        pct = (proj or {}).get("progress", dm.get("progress"))
++        state_l = state.lower()
++        if act == "pause" and state_l in ("paused", "pausing", "pause"):
++            raise CloudError(f"The print is already {state_l}.")
++        if act == "resume" and state_l not in ("paused", "pause", "pausing"):
++            raise CloudError(f"Can only resume a paused print; the printer reports '{state_l or 'unknown'}'.")
++        if act == "stop" and state_l not in ACTIVE_STATES and state_l != "paused":
++            raise CloudError(f"The printer reports '{state_l or 'unknown'}'; there is no active print to stop.")
++        will = {
++            "pause": f"Pause the print '{job}' on {name} at {pct}% (the head parks, heat may stay on).",
++            "resume": f"Resume the paused print '{job}' on {name} from {pct}%.",
++            "stop": f"STOP the print '{job}' on {name} for good (cannot be undone; the part is left unfinished).",
++        }[act]
++        if not confirm:
++            return {
++                "source": "Anycubic Cloud API (direct)",
++                "action": act,
++                "confirm_required": True,
++                "printer": name,
++                "job": job,
++                "state": state,
++                "progress_percent": pct,
++                "will": will,
++                "check_first": ("Tell the user this and ask for an explicit yes; call again with confirm=True "
++                                "only after they say yes."),
++            }
++        before = (proj.get("id"), time.time())
++        body = {
++            "order_id": order,
++            "printer_id": p.get("id"),
++            "project_id": proj.get("id"),
++            "data": None,
++            "ams_info": None,
++            "settings": None,
++        }
++        resp = client._api("POST", "/work/operation/sendOrder", body=body)
++        if resp.get("code") != 1 or resp.get("data") is None:
++            raise CloudError(f"Anycubic Cloud refused '{act}': {resp.get('msg') or 'no reply'}")
++        msgid = (resp.get("data") or {}).get("msgid") if isinstance(resp.get("data"), dict) else None
++        observed = None
++        deadline = time.monotonic() + 10.0
++        while time.monotonic() < deadline:
++            time.sleep(2.0)
++            try:
++                fresh = client.latest_project(p.get("id"))
++                fdm = _parse_dm(fresh)
++                st = str(fdm.get("state") or "").lower()
++                obs = {"state": st, "progress_percent": (fresh or {}).get("progress", fdm.get("progress"))}
++                if act == "pause" and "paus" in st:
++                    observed = obs
++                    break
++                if act == "resume" and st and "paus" not in st:
++                    observed = obs
++                    break
++                if act == "stop" and (st in ("finished", "cancelled", "canceled", "stopped", "failed", "idle")
++                                      or not printer_busy(p, fresh, fdm)):
++                    observed = obs
++                    break
++            except CloudError:
++                continue
++        out = {"source": "Anycubic Cloud API (direct)", "sent": True, "action": act, "printer": name,
++               "job": job, "order_id": order, "msgid": msgid}
++        if observed:
++            out["observed"] = observed
++            out["note"] = f"Printer state after the order: {observed.get('state')}."
++        elif act == "stop":
++            out["note"] = ("Order accepted by Anycubic Cloud; the printer may take a few more seconds to stop. "
++                           "Check cloud_printer_status; a stop can't be undone.")
++        else:
++            out["note"] = ("Order accepted by Anycubic Cloud; the state change wasn't visible within 10 s. "
++                           "Check cloud_printer_status in a moment.")
++        return out
++
++
++# ------------------------------------------------------------------ cloud print (upload + order 1)
++_LAST_SEND: dict[str, Any] = {}
++
++
++def _upload_target(path: Path) -> Path:
++    """The file to upload: a .gcode.3mf is preferred because the cloud parses its slice data reliably."""
++    if path.name.lower().endswith(".gcode"):
++        sib = path.with_name(path.name + ".3mf")
++        if sib.is_file():
++            return sib
++    return path
++
++
++def _local_gcode_meta(path: Path) -> tuple[str, list[dict[str, Any]], str | None, int]:
++    """Preview metadata (upload file name, materials, time, size) from .gcode.3mf or .gcode."""
++    target = _upload_target(path)
++    size = target.stat().st_size
++    upload_name = target.name
++    if target.name.lower().endswith(".gcode.3mf"):
++        try:
++            with zipfile.ZipFile(target) as z:
++                names = [n for n in z.namelist() if n.lower().endswith(".gcode")]
++                names.sort(key=lambda n: (not n.lower().endswith("plate_1.gcode"), -z.getinfo(n).file_size))
++                data = z.read(names[0]) if names else b""
++        except zipfile.BadZipFile:
++            raise CloudError(f"{target.name} is not a valid .gcode.3mf (zip) file.") from None
++        text = data.decode("utf-8", "replace")
++    elif target.name.lower().endswith(".gcode"):
++        text = target.read_text(encoding="utf-8", errors="replace")
++    else:
++        raise CloudError("Give the sliced .gcode.3mf (preferred) or .gcode file that slice_model wrote.")
++    materials: list[dict[str, Any]] = []
++    est_time = None
++    m = re.search(r"^;\s*filament used \[g\]\s*=\s*(.+)$", text, re.M)
++    used_g: list[float] = []
++    if m:
++        for part in m.group(1).split(","):
++            try:
++                used_g.append(float(part.strip()))
++            except ValueError:
++                pass
++    p = re.search(r"^;\s*paint_info\s*=\s*(\[.*\])\s*$", text, re.M)
++    paints: list[dict[str, Any]] = []
++    if p:
++        try:
++            paints = json.loads(p.group(1))
++        except ValueError:
++            paints = []
++    if not paints and used_g:
++        ft = re.search(r"^;\s*filament_type\s*=\s*(.+)$", text, re.M)
++        mt = (ft.group(1).split(",")[0].strip().strip('"') if ft else "PLA") or "PLA"
++        paints = [{"paint_index": 0, "material_type": mt.upper(), "paint_color": [255, 255, 255]}]
++    for paint in paints:
++        idx = int(paint.get("paint_index", len(materials)))
++        grams = used_g[idx] if idx < len(used_g) else 0.0
++        colour = paint.get("paint_color") or [255, 255, 255]
++        materials.append({"paint_index": idx, "material_type": str(paint.get("material_type") or "PLA").upper(),
++                          "paint_color": [int(c) for c in colour[:3]], "filament_used_g": round(float(grams), 2)})
++    materials.sort(key=lambda x: x["paint_index"])
++    times = re.findall(r"^;\s*estimated printing time \(normal mode\)\s*=\s*([^=\n]+)", text, re.M)
++    if times:
++        est_time = times[-1].strip()  # the last one is the total, the earlier ones are running totals
++    return upload_name, materials, est_time, size
++
++
++def _map_materials(materials: list[dict[str, Any]], slots: list[dict[str, Any]],
++                   wanted: list[int] | None) -> tuple[list[dict[str, Any]], list[str]]:
++    """Pair each paint index with an ACE slot (1-based display slot numbers)."""
++    problems: list[str] = []
++    if not materials:
++        raise CloudError("No colour/material list found in the G-code (paint_info). Slice it with slice_model first.")
++    by_slot = {s["slot"]: s for s in slots}
++    if wanted is not None:
++        if len(wanted) != len(materials):
++            raise CloudError(f"slots must give one ACE slot per filament of the file: {len(materials)} values "
++                             f"needed (paint indices {[m['paint_index'] for m in materials]}), got {len(wanted)}.")
++        mapping = []
++        for m, slot_no in zip(materials, wanted):
++            try:
++                slot_no = int(slot_no)
++            except (TypeError, ValueError):
++                raise CloudError("slots must be integers (1-based ACE slot numbers).") from None
++            if slot_no not in by_slot:
++                raise CloudError(f"Slot {slot_no} is not a usable slot. Loaded slots: {sorted(by_slot)}.")
++            s = by_slot[slot_no]
++            mat = str(m["material_type"]).upper()
++            st = str(s["material"]).upper()
++            if st and st != "?" and st != mat:
++                problems.append(f"Slot {slot_no} holds {st} but filament {m['paint_index']} is {mat}.")
++            mapping.append({**m, "paint_color_hex": _rgb_hex(m["paint_color"]), "slot": slot_no,
++                            "slot_material": s["material"], "slot_color": s["color"],
++                            "slot_color_rgb": s["rgb"], "distance": None})
++        return mapping, problems
++    # Auto: same material, nearest colour, each slot used once (global smallest distances first).
++    edges: list[tuple[float, int, int]] = []
++    for mi, m in enumerate(materials):
++        mat = str(m["material_type"]).upper()
++        for s in slots:
++            st = str(s["material"]).upper()
++            if st and st != "?" and st != mat:
++                continue
++            rgb = s["rgb"]
++            dist = sum((int(a) - int(b)) ** 2 for a, b in zip(m["paint_color"], rgb)) ** 0.5
++            edges.append((dist, mi, s["slot"]))
++    edges.sort()
++    assigned: dict[int, tuple[int, float]] = {}
++    used: set[int] = set()
++    for dist, mi, slot_no in edges:
++        if mi in assigned or slot_no in used:
++            continue
++        assigned[mi] = (slot_no, dist)
++        used.add(slot_no)
++    missing = [m["paint_index"] for i, m in enumerate(materials) if i not in assigned]
++    if missing:
++        have = ", ".join(f"{s['slot']}:{s['material']} {s['color']}" for s in slots) or "none"
++        raise CloudError(f"No slot with the right material for filament(s) {missing}. Loaded ACE slots: {have}. "
++                         f"Pass slots=[...] explicitly if you want to override.")
++    mapping = []
++    for mi, m in enumerate(materials):
++        slot_no, dist = assigned[mi]
++        s = by_slot[slot_no]
++        mapping.append({**m, "paint_color_hex": _rgb_hex(m["paint_color"]), "slot": slot_no,
++                        "slot_material": s["material"], "slot_color": s["color"], "slot_color_rgb": s["rgb"],
++                        "distance": round(dist, 1)})
++    return mapping, problems
++
++
++def _send_preview(client: CloudClient, path: Path, slots: list[int] | None,
++                  printer: str | None) -> dict[str, Any]:
++    upload_name, materials, est_time, size = _local_gcode_meta(path)
++    rep = _printer_report(client, printer)
++    p, proj, dm = rep["printer"], rep["project"], rep["dm"]
++    busy = printer_busy(p, proj, dm)
++    print_slots = printer_slots(p)
++    mapping, problems = _map_materials(materials, print_slots, slots)
++    name = p.get("name") or p.get("model")
++    if busy:
++        problems.append(f"The printer is busy ({_parse_dm(proj).get('state') or 'printing'}); a new print can only "
++                        f"start when it is idle.")
++    if p.get("device_status") not in (1, "1", None):
++        problems.append("The printer shows as offline on Anycubic Cloud.")
++    return {
++        "source": "Anycubic Cloud API (direct)",
++        "file": str(path),
++        "upload_name": upload_name,
++        "size_mb": round(size / 1e6, 2),
++        "est_time": est_time,
++        "printer": name,
++        "printer_id": p.get("id"),
++        "model": p.get("model"),
++        "printer_state": "busy" if busy else ("idle" if p.get("device_status") in (1, "1", None) else "offline"),
++        "slots": print_slots,
++        "mapping": mapping,
++        "problems": problems,
++        "confirm_required": True,
++        "will": (f"Upload {upload_name} to your Anycubic Cloud shelf and send Start Print to {name} on slot "
++                 f"mapping " + ", ".join(f"{m['paint_color_hex']}->slot {m['slot']}" for m in mapping) +
++                 ". The printer downloads the file, heats and prints it."),
++        "check_first": ("Show the user this preview (materials, grams, colour -> ACE slot mapping and any problems), "
++                        "ask them to check the bed is empty and the slots hold what the colours say, and call again "
++                        "with confirm=True only after an explicit yes."),
++    }
++
++
++def cloud_send(install: Install | None, file: str, confirm: bool = False,
++               slots: list[int] | None = None, printer: str | None = None) -> dict[str, Any]:
++    """Upload a sliced file to Anycubic Cloud and start printing it (order 1), gated by confirm."""
++    path = Path(file).expanduser().resolve()
++    if not path.is_file():
++        raise CloudError(f"File not found: {path}")
++    with CloudClient(install, timeout=180.0) as client:
++        if not confirm:
++            prev = _send_preview(client, path, slots, printer)
++            _LAST_SEND.clear()
++            target = _upload_target(path)
++            _LAST_SEND.update({
++                "file": str(path), "upload_file": str(target),
++                "size": target.stat().st_size, "mtime_ns": target.stat().st_mtime_ns,
++                "printer_id": prev["printer_id"],
++                "mapping": [(m["paint_index"], m["slot"], m["slot_color"]) for m in prev["mapping"]],
++                "materials": [(m["paint_index"], m["material_type"], m["paint_color"], m["filament_used_g"])
++                              for m in prev["mapping"]],
++            })
++            return prev
++        if not _LAST_SEND:
++            raise CloudError("Call cloud_send_print without confirm first and show the user the preview.")
++        target = _upload_target(path)
++        if (str(path) != _LAST_SEND.get("file") or str(target) != _LAST_SEND.get("upload_file")
++                or target.stat().st_size != _LAST_SEND.get("size")
++                or target.stat().st_mtime_ns != _LAST_SEND.get("mtime_ns")):
++            raise CloudError("The file changed since the preview. Call cloud_send_print without confirm again.")
++        # Re-read everything fresh: the printer/slots must still match what the user agreed to.
++        prev = _send_preview(client, path, slots, printer)
++        if prev["problems"]:
++            raise CloudError("Not starting: " + " ".join(prev["problems"]))
++        fresh_map = [(m["paint_index"], m["slot"], m["slot_color"]) for m in prev["mapping"]]
++        fresh_mat = [(m["paint_index"], m["material_type"], m["paint_color"], m["filament_used_g"])
++                     for m in prev["mapping"]]
++        if prev["printer_id"] != _LAST_SEND.get("printer_id") or fresh_map != _LAST_SEND.get("mapping") \
++                or fresh_mat != _LAST_SEND.get("materials"):
++            raise CloudError("The printer, ACE slots or file materials changed since the preview (now "
++                             + ", ".join(f"{m['paint_color_hex']}->slot {m['slot']}" for m in prev["mapping"])
++                             + "). Preview again and ask the user.")
++        p = client.pick_printer(printer)
++        name = p.get("name") or p.get("model")
++        upload_name = target.name
++        data = target.read_bytes()
++        # 1. lock storage space, PUT, claim, unlock
++        lock = client._api("POST", "/v2/cloud_storage/lockStorageSpace",
++                           body={"size": len(data), "name": upload_name, "is_temp_file": 0})
++        lj = (lock.get("data") if isinstance(lock.get("data"), dict) else {})
++        lock_id, url = lj.get("id"), lj.get("preSignUrl") or lj.get("url")
++        if not (lock_id and url):
++            raise CloudError(f"Anycubic Cloud did not return upload space: {lock.get('msg') or 'no reply'}")
++        cloud_file_id = None
++        claimed = False
++        try:
++            try:
++                put = client._http.put(url, content=data, headers={"Content-Type": "application/octet-stream"})
++            except httpx.HTTPError as e:
++                raise CloudError(f"The upload to Anycubic Cloud storage failed: {e}") from None
++            if put.status_code >= 400 or put.text.strip():
++                raise CloudError(f"The upload to Anycubic Cloud storage failed: HTTP {put.status_code} "
++                                 f"{put.text[:120]}")
++            claim = client._api("POST", "/v2/profile/newUploadFile", body={"user_lock_space_id": lock_id})
++            cdata = claim.get("data") if isinstance(claim.get("data"), dict) else {}
++            cloud_file_id = cdata.get("id")
++            if not cloud_file_id:
++                raise CloudError(f"Anycubic Cloud did not register the uploaded file: {claim.get('msg')}")
++            claimed = True
++            client._api("POST", "/v2/cloud_storage/unlockStorageSpace", body={"id": lock_id, "is_delete_cos": 0})
++        finally:
++            if not claimed:
++                try:
++                    client._api("POST", "/v2/cloud_storage/unlockStorageSpace",
++                                body={"id": lock_id, "is_delete_cos": 1})
++                except CloudError:
++                    pass
++        # 2. wait for the cloud to parse the file and give it a gcode_id
++        cloud_file_id = int(cloud_file_id)
++        record = None
++        deadline = time.monotonic() + 60.0
++        while time.monotonic() < deadline:
++            try:
++                record = client.file_by_id(cloud_file_id)
++            except CloudError:
++                record = None
++            if record and record.get("gcode_id"):
++                break
++            time.sleep(2.0)
++        gcode_id = (record or {}).get("gcode_id")
++        if not gcode_id:
++            raise CloudError(f"Anycubic Cloud accepted the upload (file id {cloud_file_id}) but hasn't parsed it "
++                             f"into a printable job yet. Wait a few seconds and try again, or check the file in the "
++                             f"slicer's cloud shelf. A .gcode.3mf sliced by Anycubic Slicer Next parses reliably.")
++        info = client.gcode_info(int(gcode_id)) or {}
++        file_id = info.get("file_id")
++        if not file_id:
++            raise CloudError("The cloud parsed the file but returned no printable file id (infoFdm); not starting.")
++        slice_param = info.get("slice_param")
++        sp = slice_param
++        if isinstance(sp, str):
++            try:
++                sp = json.loads(sp)
++            except ValueError:
++                sp = {}
++        cloud_paints = (sp or {}).get("paint_infos") if isinstance(sp, dict) else None
++        if not isinstance(cloud_paints, list) or not cloud_paints:
++            raise CloudError("The cloud's slice data has no colour list (paint_infos); not starting.")
++        # Cloud paint_infos: index, material, grams. Pair with the previewed slot per paint_index.
++        slot_for = {m["paint_index"]: m["slot"] for m in prev["mapping"]}
++        slots_by_no = {s["slot"]: s for s in prev["slots"]}
++        ams_mapping = []
++        for cpnt in sorted(cloud_paints, key=lambda x: int(x.get("paint_index", 0))):
++            pi = int(cpnt.get("paint_index", 0))
++            slot_no = slot_for.get(pi)
++            if slot_no is None or slot_no not in slots_by_no:
++                raise CloudError(f"The cloud's colour list has paint_index {pi} which the preview didn't map. "
++                                 f"Preview again.")
++            s = slots_by_no[slot_no]
++            colour = list(s["rgb"])
++            ams_mapping.append({
++                "paint_index": pi,
++                "ams_index": int(slot_no) - 1,  # cloud speaks 0-based ams_index; display slot N = N-1
++                "ams_color": colour,
++                "paint_color": colour,
++                "material_type": str(cpnt.get("material_type") or "PLA").upper(),
++                "filament_used": float(cpnt.get("filament_used") or 0),
++            })
++        # 3. send order 1 (START_PRINT)
++        job_name = re.sub(r"\.gcode(\.3mf)?$", "", upload_name, flags=re.I)
++        body = {
++            "printer_id": p.get("id"),
++            "order_id": ORDER_START,
++            "project_id": 0,
++            "data": {
++                "filetype": 0,
++                "file_key": "",
++                "file_name": job_name,
++                "file_id": file_id,
++                "hollow_param": None,
++                "is_delete_file": 0,
++                "matrix": "",
++                "project_type": 1,
++                "punching_param": None,
++                "slice_param": slice_param,
++                "slice_size": None,
++                "template_id": 0,
++                "task_settings": {"ai_detect": 0, "camera_timelapse": 0},
++            },
++            "ams_info": {"ams_box_mapping": ams_mapping, "use_ams": True},
++            "settings": None,
++        }
++        before_proj = client.latest_project(p.get("id"))
++        before_id = (before_proj or {}).get("id")
++        t0 = time.time()
++        resp = client._api("POST", "/work/operation/sendOrder", body=body)
++        if resp.get("code") != 1 or resp.get("data") is None:
++            raise CloudError(f"Anycubic Cloud refused the print: {resp.get('msg') or 'no reply'}")
++        msgid = (resp.get("data") or {}).get("msgid") if isinstance(resp.get("data"), dict) else None
++        _LAST_SEND.clear()
++        # 4. verify a new task appeared on the printer (HTTP polling; no retry of the order)
++        observed = None
++        deadline = time.monotonic() + 45.0
++        while time.monotonic() < deadline:
++            time.sleep(3.0)
++            try:
++                fresh = client.latest_project(p.get("id"))
++                fdm = _parse_dm(fresh)
++                st = str(fdm.get("state") or "").lower()
++                if fresh and (fresh.get("id") != before_id or (fresh.get("create_time") or 0) >= int(t0) - 30):
++                    observed = {"task_id": fresh.get("id"), "state": st or None,
++                                "progress_percent": fresh.get("progress", fdm.get("progress")),
++                                "job": fdm.get("filename") or fresh.get("gcode_name")}
++                    if st in ACTIVE_STATES or st in ("finished", "failed", "cancelled"):
++                        break
++                    if (fresh.get("print_status") in (1, 2, 3, 4, 5, 6, 7, 9)):
++                        break
++            except CloudError:
++                continue
++        out = {
++            "source": "Anycubic Cloud API (direct)",
++            "started": True,
++            "order_accepted": True,
++            "printer": name,
++            "file": upload_name,
++            "cloud_file_id": cloud_file_id,
++            "gcode_id": int(gcode_id),
++            "file_id": file_id,
++            "msgid": msgid,
++            "mapping": ams_mapping,
++        }
++        if observed:
++            out["task"] = observed
++            out["note"] = ("The cloud created the task and the printer is picking it up. Check progress with "
++                           "cloud_printer_status in a minute.")
++        else:
++            out["note"] = ("Anycubic Cloud accepted the Start Print order but no new task was visible within 45 s. "
++                           "Check cloud_printer_status / the printer screen before assuming it started; do not "
++                           "send it again blindly.")
++        return out
+diff --git a/anycubic_slicer_mcp/install.py b/anycubic_slicer_mcp/install.py
+index 3934b7a..24ec63c 100644
+--- a/anycubic_slicer_mcp/install.py
++++ b/anycubic_slicer_mcp/install.py
+@@ -7,17 +7,34 @@ from dataclasses import dataclass
+ from pathlib import Path
+ 
+ APP = "AnycubicSlicerNext"
++# Community Flatpak IDs, newest first: MineTech13's build uses io.github.minetech13.*, the older
++# develonrails bundle used com.anycubic.*. Either one can be installed system-wide or per user.
++FLATPAK_IDS = ("io.github.minetech13.AnycubicSlicer", "com.anycubic.AnycubicSlicer")
++FLATPAK_ID = FLATPAK_IDS[0]
+ 
+ 
+ def system_name() -> str:
+-    """'macos' or 'windows' (anything else is treated like macOS-style paths but unsupported)."""
++    """'macos', 'windows' or 'linux' (anything else falls back to macOS-style paths)."""
+     if sys.platform == "darwin":
+         return "macos"
+     if sys.platform.startswith("win"):
+         return "windows"
++    if sys.platform.startswith("linux"):
++        return "linux"
+     return "other"
+ 
+ 
++def _flatpak_files_dir() -> Path | None:
++    """The files/ directory of a Flatpak-installed Anycubic Slicer Next, if present."""
++    candidates = []
++    for fid in FLATPAK_IDS:
++        candidates += [
++            Path("/var/lib/flatpak/app") / fid / "current" / "active" / "files",
++            Path.home() / ".local/share/flatpak/app" / fid / "current" / "active" / "files",
++        ]
++    return next((p for p in candidates if p.is_dir()), None)
++
++
+ @dataclass(frozen=True)
+ class Install:
+     """Resolved locations of one Anycubic Slicer Next installation."""
+@@ -33,11 +50,30 @@ class Install:
+             return self.executable.parent.parent.parent
+         return None
+ 
++    @property
++    def flatpak_files(self) -> Path | None:
++        """Flatpak app files directory for this installation (Linux Flatpak only)."""
++        if self.os_name != "linux":
++            return None
++        exe = self.executable
++        # /var/lib/flatpak/exports/bin/<app-id> -> /var/lib/flatpak/app/<app-id>/current/active/files
++        if exe.parent.name == "bin" and exe.parent.parent.name == "exports" and exe.name in FLATPAK_IDS:
++            p = exe.parent.parent.parent / "app" / exe.name / "current" / "active" / "files"
++            if p.is_dir():
++                return p
++        return _flatpak_files_dir()
++
++    @property
++    def is_flatpak(self) -> bool:
++        return self.os_name == "linux" and self.flatpak_files is not None
++
+     @property
+     def bundled_profiles(self) -> Path:
+         """Vendor profiles shipped inside the app; used until the slicer has copied them to data_dir/system."""
+         if self.os_name == "macos":
+             return self.executable.parent.parent / "Resources" / "profiles"
++        if self.is_flatpak:
++            return self.flatpak_files / "resources" / "profiles"
+         return self.executable.parent / "resources" / "profiles"
+ 
+     @property
+@@ -45,6 +81,10 @@ class Install:
+         """Compiled file that contains every setting key the slicer understands."""
+         if self.os_name == "macos":
+             return self.executable
++        if self.is_flatpak:
++            return self.flatpak_files / "bin" / "AnycubicSlicerNext"
++        if self.os_name == "linux":
++            return self.executable
+         return self.executable.parent / "AnycubicSlicer.dll"
+ 
+     @property
+@@ -57,6 +97,14 @@ def default_executable(os_name: str | None = None) -> Path:
+     if os_name == "windows":
+         program_files = os.environ.get("ProgramFiles", r"C:\Program Files")
+         return Path(program_files) / APP / f"{APP}.exe"
++    if os_name == "linux":
++        candidates = []
++        for fid in FLATPAK_IDS:
++            candidates += [
++                Path.home() / ".local/share/flatpak/exports/bin" / fid,
++                Path("/var/lib/flatpak/exports/bin") / fid,
++            ]
++        return next((p for p in candidates if p.is_file()), candidates[0])
+     return Path("/Applications") / f"{APP}.app" / "Contents" / "MacOS" / APP
+ 
+ 
+@@ -64,6 +112,12 @@ def default_data_dir(os_name: str | None = None) -> Path:
+     os_name = os_name or system_name()
+     if os_name == "windows":
+         return Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming") / APP
++    if os_name == "linux":
++        for fid in FLATPAK_IDS:
++            flatpak = Path.home() / ".var" / "app" / fid / "config" / APP
++            if flatpak.is_dir():
++                return flatpak
++        return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / APP
+     return Path.home() / "Library" / "Application Support" / APP
+ 
+ 
+@@ -82,6 +136,18 @@ def state_dir() -> Path:
+         return Path(override)
+     if system_name() == "windows":
+         base = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming")
++    elif system_name() == "linux":
++        base = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
+     else:
+         base = Path.home() / "Library" / "Application Support"
+     return base / "anycubic-slicer-mcp"
++
++
++def temp_root() -> Path | None:
++    """Temp directory for files the slicer must read. On Linux the Flatpak sandbox only sees
++    the home folder (not /tmp), so keep work folders under the cache directory instead."""
++    if system_name() != "linux":
++        return None
++    root = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "anycubic-slicer-mcp" / "tmp"
++    root.mkdir(parents=True, exist_ok=True)
++    return root
+diff --git a/anycubic_slicer_mcp/server.py b/anycubic_slicer_mcp/server.py
+index a40d673..e229cbd 100644
+--- a/anycubic_slicer_mcp/server.py
++++ b/anycubic_slicer_mcp/server.py
+@@ -18,9 +18,9 @@ from pydantic import Field
+ 
+ from . import __version__
+ from . import analysis, calibration, doctor, gcode as gc, materials, optimize, printer as lan, project, render
+-from . import cloud
++from . import cloud, cloud_api
+ from . import window as win
+-from .install import find_install, state_dir
++from .install import find_install, state_dir, temp_root
+ from .inventory import Inventory
+ from .mesh import describe, load_mesh, rotation
+ from .presets import PresetLibrary, first, flatten_for_cli, to_float
+@@ -46,16 +46,19 @@ Anycubic Slicer Next, headless. Typical flows:
+   which if unsure (find_printers finds nothing when LAN mode is off).
+   LAN mode: find_printers → printer_status (state, job, temperatures, errors with their meaning, loaded slots) →
+   printer_camera_snapshot. control_print pauses, resumes or stops a print. send_print uploads and starts a file.
+-  Cloud (LAN mode off, the phone app keeps working): everything goes through the slicer window, which is signed in
+-  to the user's account. cloud_printer_status reads its Workbench screen; print_from_slicer starts the plate open in
+-  the window through its Start Print dialog. Pause/stop on cloud: slicer_click on the Workbench's Pause or End,
+-  which needs confirm.
++  Cloud (LAN mode off, the phone app keeps working): cloud_printer_status reads the printer through the Anycubic
++  Cloud HTTP API using the slicer's sign-in (works headless on Linux; on macOS it still reads the Workbench window).
++  control_print falls back to the cloud API (pause/resume/stop) when no LAN printer is configured. cloud_send_print
++  uploads a sliced .gcode.3mf to the account cloud shelf and sends Start Print with an explicit ACE slot mapping;
++  it works without the slicer window. On macOS print_from_slicer can also start the plate open in the window.
+   Use them to triage a failed or paused print together with diagnose_print.
+-- Anything that starts, pauses, resumes or stops a print (send_print, print_from_slicer, control_print, slicer_click
+-  with confirm): call it without confirm first, tell the user exactly what will happen and ask them to check the bed
+-  when starting one, and only confirm after an explicit yes in this conversation. Never on your own initiative.
+-- Send a print: slice → preview_gcode → show the user → LAN: send_print. Cloud: restart_slicer with open_path and the
+-  same presets, slice in the window (slicer_click text='Slice plate'), check the window's time matches yours, then
++- Anything that starts, pauses, resumes or stops a print (send_print, cloud_send_print, print_from_slicer,
++  control_print, slicer_click with confirm): call it without confirm first, tell the user exactly what will happen
++  (include the colour -> ACE slot mapping for cloud_send_print) and ask them to check the bed when starting one, and
++  only confirm after an explicit yes in this conversation. Never on your own initiative.
++- Send a print: slice → preview_gcode → show the user → LAN: send_print. Cloud: cloud_send_print with the
++  .gcode.3mf (no window needed), or on macOS through the window: restart_slicer with open_path and the same
++  presets, slice in the window (slicer_click text='Slice plate'), check the window's time matches yours, then
+   print_from_slicer.
+ - Slicer window: open_in_slicer shows a file; restart_slicer reopens the window with chosen presets selected (and makes
+   it load newly saved presets); slicer_screenshot shows you the window and its text; slicer_click clicks a button by
+@@ -126,7 +129,7 @@ def _model_mesh(path: str):
+     p = checked_file(path, MODEL_SUFFIXES)
+     if p.suffix.lower() in {".step", ".stp"}:
+         import tempfile
+-        with tempfile.TemporaryDirectory() as tmp:
++        with tempfile.TemporaryDirectory(dir=temp_root()) as tmp:
+             return load_mesh(SLICER.to_stl(p, Path(tmp)))
+     return load_mesh(p)
+ 
+@@ -955,8 +958,17 @@ def control_print(
+     nothing is printing). Tell the user, wait for an explicit yes, then call again with confirm=True. It sends the
+     command over LAN mode and waits up to 20 seconds for the printer to report the new state. Stop can't be undone;
+     never stop or resume a print on your own initiative. Resume after a filament pause only once the user says the
+-    filament is fixed."""
+-    h = lan.resolve_host(host)
++    filament is fixed. If no LAN printer is configured (LAN mode off), it falls back to the Anycubic Cloud API:
++    pause, resume and stop the current cloud job, still gated by confirm=True."""
++    try:
++        h = lan.resolve_host(host)
++    except lan.PrinterError as e:
++        if host is None:
++            try:
++                return cloud_api.cloud_control(INSTALL, action, bool(confirm))
++            except cloud_api.CloudError as ce:
++                raise ValueError(f"{ce} (LAN: {e})") from None
++        raise ValueError(str(e)) from None
+     return lan.control(h, action.strip().lower(), bool(confirm))
+ 
+ 
+@@ -1098,22 +1110,24 @@ def slicer_click(
+     return [*_window_shot({"done": done})]
+ 
+ 
+-@mcp.tool(title="Cloud printer status (through the slicer window)",
+-          annotations=_ann("Cloud printer status (through the slicer window)", open_world=True))
++@mcp.tool(title="Cloud printer status",
++          annotations=_ann("Cloud printer status", open_world=True))
+ @threaded
+ def cloud_printer_status(
+-    camera: Annotated[bool, Field(description="Also start the Workbench camera and return a frame of the bed, e.g. to check it's empty before a print or to look at a running one. The stream is stopped again afterwards if this call started it.")] = False,
++    camera: Annotated[bool, Field(description="Also return a frame of the bed. Direct cloud mode (Linux) can't stream the camera; on macOS it reads the Workbench camera stream.")] = False,
++    printer: Annotated[str | None, Field(description="Cloud printer name or part of it. Omit if the account has one printer.")] = None,
+ ) -> list:
+-    """Read a printer that's on Anycubic Cloud (LAN mode off) from the slicer window's Workbench screen.
+-
+-    Use it instead of printer_status when the printer's LAN mode is off, or when printer_status can't reach it. It
+-    switches the window to Workbench > Cloud Printer and reads it: printer and state (busy, idle, offline), job name,
+-    status and progress, layer, time left and total, estimated finish, nozzle and bed temperatures and targets, part
+-    fan, speed mode, firmware and the loaded slots. Returns the screenshot too: read values off it when a field is
+-    missing. With camera=True it also presses the camera panel's play button and returns a frame of the bed, the
+-    cloud counterpart of printer_camera_snapshot. Changes nothing on the printer; it only switches the window's tab
+-    and, with camera, starts and stops the stream. macOS only, needs the slicer open and
+-    signed in, plus Screen Recording and Accessibility permission for the app running this server."""
++    """Read a printer that's on Anycubic Cloud (LAN mode off).
++
++    Use it instead of printer_status when the printer's LAN mode is off, or when printer_status can't reach it.
++    On Linux (and any non-macOS system) it calls the Anycubic Cloud HTTP API directly with the sign-in the slicer
++    app already holds: printer and state (idle, printing, paused, offline), current job, status, progress, layer,
++    time left, nozzle and bed temperatures (and targets while printing), firmware and the loaded ACE slots with
++    each slot's material, colour and remaining percentage. camera=True is not available in direct mode.
++    On macOS it reads the slicer window's Workbench screen instead and returns a screenshot; camera=True grabs a
++    frame of the bed there. Read-only: it changes nothing on the printer."""
++    if not win.IS_MAC:
++        return [json.dumps(cloud_api.cloud_status(INSTALL, camera=bool(camera), printer=printer))]
+     meta, items, data = cloud.workbench(INSTALL)
+     shot = cloud.SHOT.read_bytes()
+     out: list = [Image(data=shot, format="png")]
+@@ -1158,6 +1172,30 @@ def print_from_slicer(
+     return [Image(data=cloud.SHOT.read_bytes(), format="png"), json.dumps(out)]
+ 
+ 
++@mcp.tool(title="Send a print through Anycubic Cloud (direct API)",
++          annotations=_ann("Send a print through Anycubic Cloud (direct API)", destructive=True, idempotent=False,
++                           open_world=True))
++@threaded
++def cloud_send_print(
++    file: Annotated[str, Field(description="The sliced .gcode.3mf (preferred) or .gcode file to upload and print, e.g. the gcode_3mf path slice_model returned.")],
++    confirm: Annotated[bool, Field(description="False (default) only previews the upload and ACE slot mapping. Set True only after the user has said yes to this print in this conversation.")] = False,
++    slots: Annotated[list[int] | None, Field(description="ACE slot (1-4) for each filament in the file, in order, e.g. [2,1,3]. Omit to pick by material and nearest colour.")] = None,
++    printer: Annotated[str | None, Field(description="Cloud printer name or part of it. Omit if the account has one printer.")] = None,
++) -> dict:
++    """Upload a sliced file to Anycubic Cloud and start printing it, without the slicer window (works on Linux).
++
++    Use it when the printer is on Anycubic Cloud (LAN mode off). Call without confirm first: it reads the file's
++    filaments, colours and grams, the cloud printer's state and the loaded ACE slots, and pairs each filament with
++    an ACE slot (same material, nearest colour, each slot used once). Show the user that preview (colour -> slot,
++    grams, any problems), ask them to check the bed is empty and the slots match, and only after an explicit yes
++    call again with confirm=True. Then it uploads the file to the user's cloud shelf, waits for Anycubic Cloud to
++    parse it, sends Start Print with the explicit colour-unit mapping (0-based ams_index) and checks that a new
++    task appears. Starting a print heats the nozzle and bed and moves the head; never confirm on your own
++    initiative. If the file's filament order differs from your physical ACE order, pass slots= explicitly (or let
++    it map by colour/material)."""
++    return cloud_api.cloud_send(INSTALL, file, bool(confirm), slots, printer)
++
++
+ # ======================================================================== prompts
+ @mcp.prompt()
+ def setup_check() -> str:
+diff --git a/anycubic_slicer_mcp/slicer.py b/anycubic_slicer_mcp/slicer.py
+index 75cd610..351c343 100644
+--- a/anycubic_slicer_mcp/slicer.py
++++ b/anycubic_slicer_mcp/slicer.py
+@@ -17,7 +17,7 @@ from xml.etree import ElementTree as ET
+ import numpy as np
+ 
+ from . import gcode as gc
+-from .install import Install
++from .install import Install, temp_root
+ from .mesh import MESH_SUFFIXES, load_mesh, rotation
+ from .presets import PresetError, PresetLibrary, flatten_for_cli
+ from .settings import SettingRouter
+@@ -180,11 +180,27 @@ class Slicer:
+         except subprocess.TimeoutExpired as exc:
+             raise SliceError(f"The slicer didn't finish within {timeout}s.") from exc
+ 
++    def _visible_to_flatpak(self, path: Path) -> bool:
++        """Flatpak only exposes the home folder and removable media by default."""
++        roots = (Path.home(), Path("/media"), Path("/run/media"))
++        return any(path == root or root in path.parents for root in roots)
++
++    def _stage(self, path: Path, work: Path, name: str) -> Path:
++        """Copy a model into the work folder when the Flatpak slicer can't see its original path."""
++        if not self.install.is_flatpak or self._visible_to_flatpak(path):
++            return path
++        staged = work / "staged"
++        staged.mkdir(parents=True, exist_ok=True)
++        dest = staged / name
++        shutil.copy2(path, dest)
++        return dest
++
+     def to_stl(self, model: Path, work: Path) -> Path:
+         """STEP → STL via the slicer, so it can be measured and transformed."""
+         out = work / "step_export"
+         out.mkdir(exist_ok=True)
+-        proc = self._run(["--export-stl", "--outputdir", str(out), str(model)], work, 300)
++        src = self._stage(model, work, model.name)
++        proc = self._run(["--export-stl", "--outputdir", str(out), str(src)], work, 300)
+         stls = sorted(out.glob("*.stl"))
+         if proc.returncode != 0 or not stls:
+             raise SliceError(f"Couldn't convert {model.name} to STL: {_tail(proc)}")
+@@ -199,6 +215,7 @@ class Slicer:
+             paths.append(p)
+         for name, mesh in req.extra_meshes:
+             paths.append(mesh.save_stl(work / f"{name}.stl"))
++        paths = [self._stage(p, work, f"{i}_{p.name}") for i, p in enumerate(paths)]
+         if req.rotation or req.scale:
+             transformed = []
+             for p in paths:
+@@ -229,7 +246,7 @@ class Slicer:
+         out_dir = Path(req.output_dir).expanduser() if req.output_dir else (first.expanduser().resolve().parent if first else Path.cwd())
+         out_dir.mkdir(parents=True, exist_ok=True)
+         name = _safe_name(req.output_name or (first.stem if first else req.extra_meshes[0][0]))
+-        with tempfile.TemporaryDirectory(prefix="acmcp-") as tmp:
++        with tempfile.TemporaryDirectory(prefix="acmcp-", dir=temp_root()) as tmp:
+             work = Path(tmp)
+             models = self.prepare_models(req, work)
+             (work / "machine.json").write_text(json.dumps(cfg["machine"]), encoding="utf-8")
+@@ -243,8 +260,9 @@ class Slicer:
+             outdir.mkdir()
+             args = ["--slice", str(int(req.plate)), "--arrange", "1" if req.arrange else "0",
+                     "--orient", "1" if req.orient else "0",
+-                    "--load-settings", "machine.json;process.json",
+-                    "--load-filaments", ";".join(fil_files),
++                    # The Flatpak wrapper changes directory to /app, so these must be absolute paths.
++                    "--load-settings", f"{work / 'machine.json'};{work / 'process.json'}",
++                    "--load-filaments", ";".join(str(work / f) for f in fil_files),
+                     "--outputdir", str(outdir), "--export-3mf", f"{name}.gcode.3mf"]
+             if req.object_filaments:
+                 ids = [int(i) for i in req.object_filaments]
+diff --git a/tests/test_offline.py b/tests/test_offline.py
+index 21a1585..39b472d 100644
+--- a/tests/test_offline.py
++++ b/tests/test_offline.py
+@@ -395,7 +395,7 @@ def test_every_tool_is_documented():
+     for t in tools:
+         assert t.annotations and t.annotations.title, t.name
+         printer_tool = t.name in {"find_printers", "printer_status", "printer_files", "printer_camera_snapshot", "control_print", "send_print",
+-                                    "cloud_printer_status", "print_from_slicer"}
++                                    "cloud_printer_status", "cloud_send_print", "print_from_slicer"}
+         assert t.annotations.openWorldHint is printer_tool, t.name
+         assert t.description and len(t.description) > 80, t.name
+         for key, prop in t.inputSchema.get("properties", {}).items():
