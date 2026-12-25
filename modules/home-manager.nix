@@ -1,4 +1,4 @@
-{ ... }:
+_:
 
 {
   # Home Manager se integra en la generación de NixOS y reutiliza el pkgs del host.
