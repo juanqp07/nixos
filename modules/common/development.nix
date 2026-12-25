@@ -39,6 +39,21 @@
     cmake
     gnumake
 
+    # Mesa: herramientas de generación y bibliotecas de desarrollo X11/XCB/Wayland.
+    ninja
+    flex
+    bison
+    libxcb
+    libxcb.dev
+    libx11
+    libx11.dev
+    libxshmfence
+    libxshmfence.dev
+    libxrandr
+    libxrandr.dev
+    wayland
+    wayland.dev
+
     # Importación y conversión de documentos.
     pandoc
   ];
