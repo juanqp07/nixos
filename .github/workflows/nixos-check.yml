@@ -203,6 +203,11 @@ jobs:
         run: |
           nix eval --show-trace --raw ".#nixosConfigurations.${{ matrix.host }}.config.system.build.toplevel.drvPath" >/dev/null
 
+      - name: Build full Titan system closure
+        if: matrix.host == 'titan'
+        run: |
+          nix build --no-link --show-trace --print-build-logs ".#nixosConfigurations.titan.config.system.build.toplevel"
+
       - name: Verify shared maintenance lock permissions
         run: |
           rules="$(nix eval --json ".#nixosConfigurations.${{ matrix.host }}.config.systemd.tmpfiles.rules")"
