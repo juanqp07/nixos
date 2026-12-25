@@ -333,7 +333,7 @@ jobs:
               ;;
           esac
 
-          if printf '%s\n' "$changed_files" | grep -Eq '^(packages/anycubic-slicer-mcp\.nix|packages/anycubic-slicer-mcp-linux\.patch|modules/desktop/applications\.nix|flake\.nix|flake\.lock)$'; then
+          if printf '%s\\n' "$changed_files" | grep -Eq '^(packages/anycubic-slicer-mcp\\.nix|packages/anycubic-slicer-mcp-linux\\.patch|modules/desktop/applications\\.nix|flake\\.nix|flake\\.lock)$'; then
             echo "required=true" >> "$GITHUB_OUTPUT"
           else
             echo "required=false" >> "$GITHUB_OUTPUT"
@@ -344,7 +344,7 @@ jobs:
         run: |
           nix build --no-link --show-trace ".#packages.x86_64-linux.anycubic-slicer-mcp"
 
-      - name: Verify Titan EAC specialisation
+      - name: Verify Titan EAC Fedora specialisation
         if: matrix.host == 'titan'
         run: |
           set -Eeuo pipefail
