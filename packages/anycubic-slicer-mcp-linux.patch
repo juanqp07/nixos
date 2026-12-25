@@ -979,7 +979,7 @@ diff --git a/anycubic_slicer_mcp/install.py b/anycubic_slicer_mcp/install.py
 index 3934b7a..24ec63c 100644
 --- a/anycubic_slicer_mcp/install.py
 +++ b/anycubic_slicer_mcp/install.py
-@@ -7,17 +7,34 @@ from dataclasses import dataclass
+@@ -7,12 +7,29 @@ from dataclasses import dataclass
  from pathlib import Path
  APP = "AnycubicSlicerNext"
 +# Community Flatpak IDs, newest first: MineTech13's build uses io.github.minetech13.*, the older
@@ -1010,7 +1010,7 @@ index 3934b7a..24ec63c 100644
  @dataclass(frozen=True)
  class Install:
      """Resolved locations of one Anycubic Slicer Next installation."""
-@@ -33,11 +50,30 @@ class Install:
+@@ -33,9 +50,28 @@ class Install:
              return self.executable.parent.parent.parent
          return None
 +    @property
@@ -1039,7 +1039,7 @@ index 3934b7a..24ec63c 100644
 +            return self.flatpak_files / "resources" / "profiles"
          return self.executable.parent / "resources" / "profiles"
      @property
-@@ -45,6 +81,10 @@ class Install:
+@@ -45,5 +81,9 @@ class Install:
          """Compiled file that contains every setting key the slicer understands."""
          if self.os_name == "macos":
              return self.executable
@@ -1049,7 +1049,7 @@ index 3934b7a..24ec63c 100644
 +            return self.executable
          return self.executable.parent / "AnycubicSlicer.dll"
      @property
-@@ -57,6 +97,14 @@ def default_executable(os_name: str | None = None) -> Path:
+@@ -57,4 +97,12 @@ def default_executable(os_name: str | None = None) -> Path:
      if os_name == "windows":
          program_files = os.environ.get("ProgramFiles", r"C:\Program Files")
          return Path(program_files) / APP / f"{APP}.exe"
@@ -1062,7 +1062,7 @@ index 3934b7a..24ec63c 100644
 +            ]
 +        return next((p for p in candidates if p.is_file()), candidates[0])
      return Path("/Applications") / f"{APP}.app" / "Contents" / "MacOS" / APP
-@@ -64,6 +112,12 @@ def default_data_dir(os_name: str | None = None) -> Path:
+@@ -64,4 +112,10 @@ def default_data_dir(os_name: str | None = None) -> Path:
      os_name = os_name or system_name()
      if os_name == "windows":
          return Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming") / APP
@@ -1096,7 +1096,7 @@ diff --git a/anycubic_slicer_mcp/server.py b/anycubic_slicer_mcp/server.py
 index a40d673..e229cbd 100644
 --- a/anycubic_slicer_mcp/server.py
 +++ b/anycubic_slicer_mcp/server.py
-@@ -18,9 +18,9 @@ from pydantic import Field
+@@ -18,8 +18,8 @@ from pydantic import Field
  from . import __version__
  from . import analysis, calibration, doctor, gcode as gc, materials, optimize, printer as lan, project, render
 -from . import cloud
@@ -1136,7 +1136,7 @@ index a40d673..e229cbd 100644
    print_from_slicer.
  - Slicer window: open_in_slicer shows a file; restart_slicer reopens the window with chosen presets selected (and makes
    it load newly saved presets); slicer_screenshot shows you the window and its text; slicer_click clicks a button by
-@@ -126,7 +129,7 @@ def _model_mesh(path: str):
+@@ -126,6 +129,6 @@ def _model_mesh(path: str):
      p = checked_file(path, MODEL_SUFFIXES)
      if p.suffix.lower() in {".step", ".stp"}:
          import tempfile
@@ -1144,7 +1144,7 @@ index a40d673..e229cbd 100644
 +        with tempfile.TemporaryDirectory(dir=temp_root()) as tmp:
              return load_mesh(SLICER.to_stl(p, Path(tmp)))
      return load_mesh(p)
-@@ -955,8 +958,17 @@ def control_print(
+@@ -955,6 +958,15 @@ def control_print(
      nothing is printing). Tell the user, wait for an explicit yes, then call again with confirm=True. It sends the
      command over LAN mode and waits up to 20 seconds for the printer to report the new state. Stop can't be undone;
      never stop or resume a print on your own initiative. Resume after a filament pause only once the user says the
@@ -1162,7 +1162,7 @@ index a40d673..e229cbd 100644
 +                raise ValueError(f"{ce} (LAN: {e})") from None
 +        raise ValueError(str(e)) from None
      return lan.control(h, action.strip().lower(), bool(confirm))
-@@ -1098,22 +1110,24 @@ def slicer_click(
+@@ -1098,20 +1110,22 @@ def slicer_click(
      return [*_window_shot({"done": done})]
 -@mcp.tool(title="Cloud printer status (through the slicer window)",
 -          annotations=_ann("Cloud printer status (through the slicer window)", open_world=True))
@@ -1198,7 +1198,7 @@ index a40d673..e229cbd 100644
      meta, items, data = cloud.workbench(INSTALL)
      shot = cloud.SHOT.read_bytes()
      out: list = [Image(data=shot, format="png")]
-@@ -1158,6 +1172,30 @@ def print_from_slicer(
+@@ -1158,4 +1172,28 @@ def print_from_slicer(
      return [Image(data=cloud.SHOT.read_bytes(), format="png"), json.dumps(out)]
 +@mcp.tool(title="Send a print through Anycubic Cloud (direct API)",
 +          annotations=_ann("Send a print through Anycubic Cloud (direct API)", destructive=True, idempotent=False,
@@ -1231,7 +1231,7 @@ diff --git a/anycubic_slicer_mcp/slicer.py b/anycubic_slicer_mcp/slicer.py
 index 75cd610..351c343 100644
 --- a/anycubic_slicer_mcp/slicer.py
 +++ b/anycubic_slicer_mcp/slicer.py
-@@ -17,7 +17,7 @@ from xml.etree import ElementTree as ET
+@@ -17,6 +17,6 @@ from xml.etree import ElementTree as ET
  import numpy as np
  from . import gcode as gc
 -from .install import Install
@@ -1239,7 +1239,7 @@ index 75cd610..351c343 100644
  from .mesh import MESH_SUFFIXES, load_mesh, rotation
  from .presets import PresetError, PresetLibrary, flatten_for_cli
  from .settings import SettingRouter
-@@ -180,11 +180,27 @@ class Slicer:
+@@ -180,10 +180,26 @@ class Slicer:
          except subprocess.TimeoutExpired as exc:
              raise SliceError(f"The slicer didn't finish within {timeout}s.") from exc
 +    def _visible_to_flatpak(self, path: Path) -> bool:
