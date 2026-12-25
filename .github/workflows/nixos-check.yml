@@ -333,7 +333,19 @@ jobs:
               ;;
           esac
 
-          if printf '%s\n' "$changed_files" | grep -Eq '^(packages/anycubic-slicer-mcp\.nix|packages/anycubic-slicer-mcp-linux\.patch|modules/desktop/applications\.nix|flake\.nix|flake\.lock)        if: matrix.host == 'titan'
+          if printf '%s\\n' "$changed_files" | grep -Eq '^(packages/anycubic-slicer-mcp\\.nix|packages/anycubic-slicer-mcp-linux\\.patch|modules/desktop/applications\\.nix|flake\\.nix|flake\\.lock)$'; then
+            echo "required=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "required=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build Anycubic Slicer MCP package
+        if: matrix.host == 'titan' && steps.anycubic.outputs.required == 'true'
+        run: |
+          nix build --no-link --show-trace ".#packages.x86_64-linux.anycubic-slicer-mcp"
+
+      - name: Verify Titan EAC specialisation
+        if: matrix.host == 'titan'
         run: |
           set -Eeuo pipefail
 
