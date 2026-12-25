@@ -94,6 +94,7 @@
     protonplus
     protonup-qt
     protontricks
+    glslang
 
     # Desarrollo: las herramientas base de Python y Rust se instalan
     # desde modules/common/development.nix; Bun, Go y Java siguen en devShells.
@@ -102,12 +103,15 @@
     android-studio
     vscode
     antigravity-ide
-    jetbrains.idea
+    intellij-idea
     opencode
     opencode-desktop
     lmstudio
     android-tools
     zed-editor
+
+    # Servidor MCP para la app Anycubic Slicer Next instalada como Flatpak.
+    (callPackage ../../packages/anycubic-slicer-mcp.nix { })
 
     # Contenedores y gestión de AppImage. appimage-run lo instala
     # programs.appimage (con las extraPkgs de cada host).
@@ -147,9 +151,9 @@
         location = "https://international.download.nvidia.com/GFNLinux/flatpak/geforcenow.flatpakrepo";
       }
       {
-        # Repositorio comunitario de Anycubic Slicer Next para Linux.
-        name = "anycubic-slicer-next";
-        location = "https://develonrails.github.io/anycubic-slicer-next/anycubic-slicer-next.flatpakrepo";
+        # Repositorio comunitario de Anycubic Slicer Next para Linux (MineTech13).
+        name = "anycubic-slicer";
+        location = "https://minetech13.github.io/anycubic-slicer-next/anycubic-slicer.flatpakrepo";
       }
     ];
 
@@ -171,10 +175,10 @@
         origin = "geforcenow";
       }
 
-      # Anycubic Slicer Next (reempaquetado comunitario, no oficial).
+      # Anycubic Slicer Next (reempaquetado comunitario MineTech13, no oficial).
       {
-        appId = "com.anycubic.AnycubicSlicer";
-        origin = "anycubic-slicer-next";
+        appId = "io.github.minetech13.AnycubicSlicer";
+        origin = "anycubic-slicer";
       }
     ];
 
