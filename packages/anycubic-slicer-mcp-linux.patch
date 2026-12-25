@@ -978,28 +978,18 @@ index 0000000..0aaaec5
 diff --git a/anycubic_slicer_mcp/install.py b/anycubic_slicer_mcp/install.py
 --- a/anycubic_slicer_mcp/install.py
 +++ b/anycubic_slicer_mcp/install.py
-@@ -7,17 +7,34 @@
- from pathlib import Path
- 
- APP = "AnycubicSlicerNext"
+@@ -9,0 +10,4 @@
 +# Community Flatpak IDs, newest first: MineTech13's build uses io.github.minetech13.*, the older
 +# develonrails bundle used com.anycubic.*. Either one can be installed system-wide or per user.
 +FLATPAK_IDS = ("io.github.minetech13.AnycubicSlicer", "com.anycubic.AnycubicSlicer")
 +FLATPAK_ID = FLATPAK_IDS[0]
- 
- 
- def system_name() -> str:
+@@ -13,1 +17,1 @@
 -    """'macos' or 'windows' (anything else is treated like macOS-style paths but unsupported)."""
 +    """'macos', 'windows' or 'linux' (anything else falls back to macOS-style paths)."""
-     if sys.platform == "darwin":
-         return "macos"
-     if sys.platform.startswith("win"):
-         return "windows"
+@@ -17,0 +22,2 @@
 +    if sys.platform.startswith("linux"):
 +        return "linux"
-     return "other"
- 
- 
+@@ -20,0 +27,11 @@
 +def _flatpak_files_dir() -> Path | None:
 +    """The files/ directory of a Flatpak-installed Anycubic Slicer Next, if present."""
 +    candidates = []
@@ -1011,13 +1001,7 @@ diff --git a/anycubic_slicer_mcp/install.py b/anycubic_slicer_mcp/install.py
 +    return next((p for p in candidates if p.is_dir()), None)
 +
 +
- @dataclass(frozen=True)
- class Install:
-     """Resolved locations of one Anycubic Slicer Next installation."""
-@@ -34,10 +51,29 @@
-         return None
- 
-     @property
+@@ -36,0 +54,17 @@
 +    def flatpak_files(self) -> Path | None:
 +        """Flatpak app files directory for this installation (Linux Flatpak only)."""
 +        if self.os_name != "linux":
@@ -1035,30 +1019,15 @@ diff --git a/anycubic_slicer_mcp/install.py b/anycubic_slicer_mcp/install.py
 +        return self.os_name == "linux" and self.flatpak_files is not None
 +
 +    @property
-     def bundled_profiles(self) -> Path:
-         """Vendor profiles shipped inside the app; used until the slicer has copied them to data_dir/system."""
-         if self.os_name == "macos":
-             return self.executable.parent.parent / "Resources" / "profiles"
+@@ -40,0 +75,2 @@
 +        if self.is_flatpak:
 +            return self.flatpak_files / "resources" / "profiles"
-         return self.executable.parent / "resources" / "profiles"
- 
-     @property
-@@ -45,6 +81,10 @@
-         """Compiled file that contains every setting key the slicer understands."""
-         if self.os_name == "macos":
-             return self.executable
+@@ -47,0 +84,4 @@
 +        if self.is_flatpak:
 +            return self.flatpak_files / "bin" / "AnycubicSlicerNext"
 +        if self.os_name == "linux":
 +            return self.executable
-         return self.executable.parent / "AnycubicSlicer.dll"
- 
-     @property
-@@ -57,6 +97,14 @@
-     if os_name == "windows":
-         program_files = os.environ.get("ProgramFiles", r"C:\Program Files")
-         return Path(program_files) / APP / f"{APP}.exe"
+@@ -59,0 +100,8 @@
 +    if os_name == "linux":
 +        candidates = []
 +        for fid in FLATPAK_IDS:
@@ -1067,31 +1036,17 @@ diff --git a/anycubic_slicer_mcp/install.py b/anycubic_slicer_mcp/install.py
 +                Path("/var/lib/flatpak/exports/bin") / fid,
 +            ]
 +        return next((p for p in candidates if p.is_file()), candidates[0])
-     return Path("/Applications") / f"{APP}.app" / "Contents" / "MacOS" / APP
- 
- 
-@@ -64,6 +112,12 @@
-     os_name = os_name or system_name()
-     if os_name == "windows":
-         return Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming") / APP
+@@ -66,0 +115,6 @@
 +    if os_name == "linux":
 +        for fid in FLATPAK_IDS:
 +            flatpak = Path.home() / ".var" / "app" / fid / "config" / APP
 +            if flatpak.is_dir():
 +                return flatpak
 +        return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / APP
-     return Path.home() / "Library" / "Application Support" / APP
- 
- 
-@@ -82,6 +136,18 @@
-         return Path(override)
-     if system_name() == "windows":
-         base = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming")
+@@ -84,0 +139,2 @@
 +    elif system_name() == "linux":
 +        base = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
-     else:
-         base = Path.home() / "Library" / "Application Support"
-     return base / "anycubic-slicer-mcp"
+@@ -87,0 +144,10 @@
 +
 +
 +def temp_root() -> Path | None:
@@ -1105,22 +1060,13 @@ diff --git a/anycubic_slicer_mcp/install.py b/anycubic_slicer_mcp/install.py
 diff --git a/anycubic_slicer_mcp/server.py b/anycubic_slicer_mcp/server.py
 --- a/anycubic_slicer_mcp/server.py
 +++ b/anycubic_slicer_mcp/server.py
-@@ -18,9 +18,9 @@
- 
- from . import __version__
- from . import analysis, calibration, doctor, gcode as gc, materials, optimize, printer as lan, project, render
+@@ -21,1 +21,1 @@
 -from . import cloud
 +from . import cloud, cloud_api
- from . import window as win
+@@ -23,1 +23,1 @@
 -from .install import find_install, state_dir
 +from .install import find_install, state_dir, temp_root
- from .inventory import Inventory
- from .mesh import describe, load_mesh, rotation
- from .presets import PresetLibrary, first, flatten_for_cli, to_float
-@@ -46,16 +46,19 @@
-   which if unsure (find_printers finds nothing when LAN mode is off).
-   LAN mode: find_printers → printer_status (state, job, temperatures, errors with their meaning, loaded slots) →
-   printer_camera_snapshot. control_print pauses, resumes or stops a print. send_print uploads and starts a file.
+@@ -49,4 +49,5 @@
 -  Cloud (LAN mode off, the phone app keeps working): everything goes through the slicer window, which is signed in
 -  to the user's account. cloud_printer_status reads its Workbench screen; print_from_slicer starts the plate open in
 -  the window through its Start Print dialog. Pause/stop on cloud: slicer_click on the Workbench's Pause or End,
@@ -1130,7 +1076,7 @@ diff --git a/anycubic_slicer_mcp/server.py b/anycubic_slicer_mcp/server.py
 +  control_print falls back to the cloud API (pause/resume/stop) when no LAN printer is configured. cloud_send_print
 +  uploads a sliced .gcode.3mf to the account cloud shelf and sends Start Print with an explicit ACE slot mapping;
 +  it works without the slicer window. On macOS print_from_slicer can also start the plate open in the window.
-   Use them to triage a failed or paused print together with diagnose_print.
+@@ -54,5 +55,7 @@
 -- Anything that starts, pauses, resumes or stops a print (send_print, print_from_slicer, control_print, slicer_click
 -  with confirm): call it without confirm first, tell the user exactly what will happen and ask them to check the bed
 -  when starting one, and only confirm after an explicit yes in this conversation. Never on your own initiative.
@@ -1143,22 +1089,10 @@ diff --git a/anycubic_slicer_mcp/server.py b/anycubic_slicer_mcp/server.py
 +- Send a print: slice → preview_gcode → show the user → LAN: send_print. Cloud: cloud_send_print with the
 +  .gcode.3mf (no window needed), or on macOS through the window: restart_slicer with open_path and the same
 +  presets, slice in the window (slicer_click text='Slice plate'), check the window's time matches yours, then
-   print_from_slicer.
- - Slicer window: open_in_slicer shows a file; restart_slicer reopens the window with chosen presets selected (and makes
-   it load newly saved presets); slicer_screenshot shows you the window and its text; slicer_click clicks a button by
-@@ -126,7 +129,7 @@
-     p = checked_file(path, MODEL_SUFFIXES)
-     if p.suffix.lower() in {".step", ".stp"}:
-         import tempfile
+@@ -129,1 +132,1 @@
 -        with tempfile.TemporaryDirectory() as tmp:
 +        with tempfile.TemporaryDirectory(dir=temp_root()) as tmp:
-             return load_mesh(SLICER.to_stl(p, Path(tmp)))
-     return load_mesh(p)
- 
-@@ -955,8 +958,17 @@
-     nothing is printing). Tell the user, wait for an explicit yes, then call again with confirm=True. It sends the
-     command over LAN mode and waits up to 20 seconds for the printer to report the new state. Stop can't be undone;
-     never stop or resume a print on your own initiative. Resume after a filament pause only once the user says the
+@@ -958,2 +961,11 @@
 -    filament is fixed."""
 -    h = lan.resolve_host(host)
 +    filament is fixed. If no LAN printer is configured (LAN mode off), it falls back to the Anycubic Cloud API:
@@ -1172,26 +1106,19 @@ diff --git a/anycubic_slicer_mcp/server.py b/anycubic_slicer_mcp/server.py
 +            except cloud_api.CloudError as ce:
 +                raise ValueError(f"{ce} (LAN: {e})") from None
 +        raise ValueError(str(e)) from None
-     return lan.control(h, action.strip().lower(), bool(confirm))
- 
- 
-@@ -1098,22 +1110,24 @@
-     return [*_window_shot({"done": done})]
- 
- 
+@@ -1101,2 +1113,2 @@
 -@mcp.tool(title="Cloud printer status (through the slicer window)",
 -          annotations=_ann("Cloud printer status (through the slicer window)", open_world=True))
 +@mcp.tool(title="Cloud printer status",
 +          annotations=_ann("Cloud printer status", open_world=True))
- @threaded
- def cloud_printer_status(
+@@ -1105,1 +1117,2 @@
 -    camera: Annotated[bool, Field(description="Also start the Workbench camera and return a frame of the bed, e.g. to check it's empty before a print or to look at a running one. The stream is stopped again afterwards if this call started it.")] = False,
 +    camera: Annotated[bool, Field(description="Also return a frame of the bed. Direct cloud mode (Linux) can't stream the camera; on macOS it reads the Workbench camera stream.")] = False,
 +    printer: Annotated[str | None, Field(description="Cloud printer name or part of it. Omit if the account has one printer.")] = None,
- ) -> list:
+@@ -1107,1 +1120,1 @@
 -    """Read a printer that's on Anycubic Cloud (LAN mode off) from the slicer window's Workbench screen.
 +    """Read a printer that's on Anycubic Cloud (LAN mode off).
- 
+@@ -1109,8 +1122,9 @@
 -    Use it instead of printer_status when the printer's LAN mode is off, or when printer_status can't reach it. It
 -    switches the window to Workbench > Cloud Printer and reads it: printer and state (busy, idle, offline), job name,
 -    status and progress, layer, time left and total, estimated finish, nozzle and bed temperatures and targets, part
@@ -1209,21 +1136,9 @@ diff --git a/anycubic_slicer_mcp/server.py b/anycubic_slicer_mcp/server.py
 +    frame of the bed there. Read-only: it changes nothing on the printer."""
 +    if not win.IS_MAC:
 +        return [json.dumps(cloud_api.cloud_status(INSTALL, camera=bool(camera), printer=printer))]
-     meta, items, data = cloud.workbench(INSTALL)
-     shot = cloud.SHOT.read_bytes()
-     out: list = [Image(data=shot, format="png")]
-@@ -1127,7 +1141,6 @@
-     _remember(meta, items)
-     return [*out, json.dumps(data)]
- 
+@@ -1130,1 +1143,0 @@
 -
- @mcp.tool(title="Print through the slicer window (Anycubic Cloud)",
-           annotations=_ann("Print through the slicer window (Anycubic Cloud)", destructive=True, idempotent=False,
-                            open_world=True))
-@@ -1158,6 +1171,30 @@
-     return [Image(data=cloud.SHOT.read_bytes(), format="png"), json.dumps(out)]
- 
- 
+@@ -1160,0 +1174,24 @@
 +@mcp.tool(title="Send a print through Anycubic Cloud (direct API)",
 +          annotations=_ann("Send a print through Anycubic Cloud (direct API)", destructive=True, idempotent=False,
 +                           open_world=True))
@@ -1248,25 +1163,13 @@ diff --git a/anycubic_slicer_mcp/server.py b/anycubic_slicer_mcp/server.py
 +    return cloud_api.cloud_send(INSTALL, file, bool(confirm), slots, printer)
 +
 +
- # ======================================================================== prompts
- @mcp.prompt()
- def setup_check() -> str:
 diff --git a/anycubic_slicer_mcp/slicer.py b/anycubic_slicer_mcp/slicer.py
 --- a/anycubic_slicer_mcp/slicer.py
 +++ b/anycubic_slicer_mcp/slicer.py
-@@ -17,7 +17,7 @@
- import numpy as np
- 
- from . import gcode as gc
+@@ -20,1 +20,1 @@
 -from .install import Install
 +from .install import Install, temp_root
- from .mesh import MESH_SUFFIXES, load_mesh, rotation
- from .presets import PresetError, PresetLibrary, flatten_for_cli
- from .settings import SettingRouter
-@@ -180,11 +180,27 @@
-         except subprocess.TimeoutExpired as exc:
-             raise SliceError(f"The slicer didn't finish within {timeout}s.") from exc
- 
+@@ -182,0 +183,15 @@
 +    def _visible_to_flatpak(self, path: Path) -> bool:
 +        """Flatpak only exposes the home folder and removable media by default."""
 +        roots = (Path.home(), Path("/media"), Path("/run/media"))
@@ -1282,54 +1185,24 @@ diff --git a/anycubic_slicer_mcp/slicer.py b/anycubic_slicer_mcp/slicer.py
 +        shutil.copy2(path, dest)
 +        return dest
 +
-     def to_stl(self, model: Path, work: Path) -> Path:
-         """STEP → STL via the slicer, so it can be measured and transformed."""
-         out = work / "step_export"
-         out.mkdir(exist_ok=True)
+@@ -187,1 +202,2 @@
 -        proc = self._run(["--export-stl", "--outputdir", str(out), str(model)], work, 300)
 +        src = self._stage(model, work, model.name)
 +        proc = self._run(["--export-stl", "--outputdir", str(out), str(src)], work, 300)
-         stls = sorted(out.glob("*.stl"))
-         if proc.returncode != 0 or not stls:
-             raise SliceError(f"Couldn't convert {model.name} to STL: {_tail(proc)}")
-@@ -199,6 +215,7 @@
-             paths.append(p)
-         for name, mesh in req.extra_meshes:
-             paths.append(mesh.save_stl(work / f"{name}.stl"))
+@@ -201,0 +218,1 @@
 +        paths = [self._stage(p, work, f"{i}_{p.name}") for i, p in enumerate(paths)]
-         if req.rotation or req.scale:
-             transformed = []
-             for p in paths:
-@@ -229,7 +246,7 @@
-         out_dir = Path(req.output_dir).expanduser() if req.output_dir else (first.expanduser().resolve().parent if first else Path.cwd())
-         out_dir.mkdir(parents=True, exist_ok=True)
-         name = _safe_name(req.output_name or (first.stem if first else req.extra_meshes[0][0]))
+@@ -232,1 +249,1 @@
 -        with tempfile.TemporaryDirectory(prefix="acmcp-") as tmp:
 +        with tempfile.TemporaryDirectory(prefix="acmcp-", dir=temp_root()) as tmp:
-             work = Path(tmp)
-             models = self.prepare_models(req, work)
-             (work / "machine.json").write_text(json.dumps(cfg["machine"]), encoding="utf-8")
-@@ -243,8 +260,9 @@
-             outdir.mkdir()
-             args = ["--slice", str(int(req.plate)), "--arrange", "1" if req.arrange else "0",
-                     "--orient", "1" if req.orient else "0",
+@@ -246,2 +263,3 @@
 -                    "--load-settings", "machine.json;process.json",
 -                    "--load-filaments", ";".join(fil_files),
 +                    # The Flatpak wrapper changes directory to /app, so these must be absolute paths.
 +                    "--load-settings", f"{work / 'machine.json'};{work / 'process.json'}",
 +                    "--load-filaments", ";".join(str(work / f) for f in fil_files),
-                     "--outputdir", str(outdir), "--export-3mf", f"{name}.gcode.3mf"]
-             if req.object_filaments:
-                 ids = [int(i) for i in req.object_filaments]
 diff --git a/tests/test_offline.py b/tests/test_offline.py
 --- a/tests/test_offline.py
 +++ b/tests/test_offline.py
-@@ -395,7 +395,7 @@
-     for t in tools:
-         assert t.annotations and t.annotations.title, t.name
-         printer_tool = t.name in {"find_printers", "printer_status", "printer_files", "printer_camera_snapshot", "control_print", "send_print",
+@@ -398,1 +398,1 @@
 -                                    "cloud_printer_status", "print_from_slicer"}
 +                                    "cloud_printer_status", "cloud_send_print", "print_from_slicer"}
-         assert t.annotations.openWorldHint is printer_tool, t.name
-         assert t.description and len(t.description) > 80, t.name
-         for key, prop in t.inputSchema.get("properties", {}).items():
