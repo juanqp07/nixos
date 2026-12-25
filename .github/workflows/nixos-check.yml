@@ -333,7 +333,7 @@ jobs:
               ;;
           esac
 
-          if printf '%s\\n' "$changed_files" | grep -Eq '^(packages/anycubic-slicer-mcp\\.nix|packages/anycubic-slicer-mcp-linux\\.patch|modules/desktop/applications\\.nix|flake\\.nix|flake\\.lock)$'; then
+          if printf '%s\n' "$changed_files" | grep -Eq '^(packages/anycubic-slicer-mcp\.nix|packages/anycubic-slicer-mcp-linux\.patch|modules/desktop/applications\.nix|flake\.nix|flake\.lock)$'; then
             echo "required=true" >> "$GITHUB_OUTPUT"
           else
             echo "required=false" >> "$GITHUB_OUTPUT"
