@@ -976,16 +976,18 @@ index 0000000..0aaaec5
 +                           "send it again blindly.")
 +        return out
 diff --git a/anycubic_slicer_mcp/install.py b/anycubic_slicer_mcp/install.py
-index 3934b7a..24ec63c 100644
 --- a/anycubic_slicer_mcp/install.py
 +++ b/anycubic_slicer_mcp/install.py
-@@ -7,12 +7,29 @@ from dataclasses import dataclass
+@@ -7,17 +7,34 @@
  from pathlib import Path
+ 
  APP = "AnycubicSlicerNext"
 +# Community Flatpak IDs, newest first: MineTech13's build uses io.github.minetech13.*, the older
 +# develonrails bundle used com.anycubic.*. Either one can be installed system-wide or per user.
 +FLATPAK_IDS = ("io.github.minetech13.AnycubicSlicer", "com.anycubic.AnycubicSlicer")
 +FLATPAK_ID = FLATPAK_IDS[0]
+ 
+ 
  def system_name() -> str:
 -    """'macos' or 'windows' (anything else is treated like macOS-style paths but unsupported)."""
 +    """'macos', 'windows' or 'linux' (anything else falls back to macOS-style paths)."""
@@ -996,6 +998,8 @@ index 3934b7a..24ec63c 100644
 +    if sys.platform.startswith("linux"):
 +        return "linux"
      return "other"
+ 
+ 
 +def _flatpak_files_dir() -> Path | None:
 +    """The files/ directory of a Flatpak-installed Anycubic Slicer Next, if present."""
 +    candidates = []
@@ -1010,10 +1014,10 @@ index 3934b7a..24ec63c 100644
  @dataclass(frozen=True)
  class Install:
      """Resolved locations of one Anycubic Slicer Next installation."""
-@@ -33,9 +50,28 @@ class Install:
-             return self.executable.parent.parent.parent
+@@ -34,10 +51,29 @@
          return None
-+    @property
+ 
+     @property
 +    def flatpak_files(self) -> Path | None:
 +        """Flatpak app files directory for this installation (Linux Flatpak only)."""
 +        if self.os_name != "linux":
@@ -1030,7 +1034,7 @@ index 3934b7a..24ec63c 100644
 +    def is_flatpak(self) -> bool:
 +        return self.os_name == "linux" and self.flatpak_files is not None
 +
-     @property
++    @property
      def bundled_profiles(self) -> Path:
          """Vendor profiles shipped inside the app; used until the slicer has copied them to data_dir/system."""
          if self.os_name == "macos":
@@ -1038,8 +1042,9 @@ index 3934b7a..24ec63c 100644
 +        if self.is_flatpak:
 +            return self.flatpak_files / "resources" / "profiles"
          return self.executable.parent / "resources" / "profiles"
+ 
      @property
-@@ -45,5 +81,9 @@ class Install:
+@@ -45,6 +81,10 @@
          """Compiled file that contains every setting key the slicer understands."""
          if self.os_name == "macos":
              return self.executable
@@ -1048,8 +1053,9 @@ index 3934b7a..24ec63c 100644
 +        if self.os_name == "linux":
 +            return self.executable
          return self.executable.parent / "AnycubicSlicer.dll"
+ 
      @property
-@@ -57,4 +97,12 @@ def default_executable(os_name: str | None = None) -> Path:
+@@ -57,6 +97,14 @@
      if os_name == "windows":
          program_files = os.environ.get("ProgramFiles", r"C:\Program Files")
          return Path(program_files) / APP / f"{APP}.exe"
@@ -1062,7 +1068,9 @@ index 3934b7a..24ec63c 100644
 +            ]
 +        return next((p for p in candidates if p.is_file()), candidates[0])
      return Path("/Applications") / f"{APP}.app" / "Contents" / "MacOS" / APP
-@@ -64,4 +112,10 @@ def default_data_dir(os_name: str | None = None) -> Path:
+ 
+ 
+@@ -64,6 +112,12 @@
      os_name = os_name or system_name()
      if os_name == "windows":
          return Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming") / APP
@@ -1073,7 +1081,9 @@ index 3934b7a..24ec63c 100644
 +                return flatpak
 +        return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / APP
      return Path.home() / "Library" / "Application Support" / APP
-@@ -82,6 +136,18 @@ def state_dir() -> Path:
+ 
+ 
+@@ -82,6 +136,18 @@
          return Path(override)
      if system_name() == "windows":
          base = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming")
@@ -1093,10 +1103,10 @@ index 3934b7a..24ec63c 100644
 +    root.mkdir(parents=True, exist_ok=True)
 +    return root
 diff --git a/anycubic_slicer_mcp/server.py b/anycubic_slicer_mcp/server.py
-index a40d673..e229cbd 100644
 --- a/anycubic_slicer_mcp/server.py
 +++ b/anycubic_slicer_mcp/server.py
-@@ -18,8 +18,8 @@ from pydantic import Field
+@@ -18,9 +18,9 @@
+ 
  from . import __version__
  from . import analysis, calibration, doctor, gcode as gc, materials, optimize, printer as lan, project, render
 -from . import cloud
@@ -1107,7 +1117,7 @@ index a40d673..e229cbd 100644
  from .inventory import Inventory
  from .mesh import describe, load_mesh, rotation
  from .presets import PresetLibrary, first, flatten_for_cli, to_float
-@@ -46,16 +46,19 @@ Anycubic Slicer Next, headless. Typical flows:
+@@ -46,16 +46,19 @@
    which if unsure (find_printers finds nothing when LAN mode is off).
    LAN mode: find_printers → printer_status (state, job, temperatures, errors with their meaning, loaded slots) →
    printer_camera_snapshot. control_print pauses, resumes or stops a print. send_print uploads and starts a file.
@@ -1136,7 +1146,7 @@ index a40d673..e229cbd 100644
    print_from_slicer.
  - Slicer window: open_in_slicer shows a file; restart_slicer reopens the window with chosen presets selected (and makes
    it load newly saved presets); slicer_screenshot shows you the window and its text; slicer_click clicks a button by
-@@ -126,6 +129,6 @@ def _model_mesh(path: str):
+@@ -126,7 +129,7 @@
      p = checked_file(path, MODEL_SUFFIXES)
      if p.suffix.lower() in {".step", ".stp"}:
          import tempfile
@@ -1144,7 +1154,8 @@ index a40d673..e229cbd 100644
 +        with tempfile.TemporaryDirectory(dir=temp_root()) as tmp:
              return load_mesh(SLICER.to_stl(p, Path(tmp)))
      return load_mesh(p)
-@@ -955,6 +958,15 @@ def control_print(
+ 
+@@ -955,8 +958,17 @@
      nothing is printing). Tell the user, wait for an explicit yes, then call again with confirm=True. It sends the
      command over LAN mode and waits up to 20 seconds for the printer to report the new state. Stop can't be undone;
      never stop or resume a print on your own initiative. Resume after a filament pause only once the user says the
@@ -1162,8 +1173,12 @@ index a40d673..e229cbd 100644
 +                raise ValueError(f"{ce} (LAN: {e})") from None
 +        raise ValueError(str(e)) from None
      return lan.control(h, action.strip().lower(), bool(confirm))
-@@ -1098,20 +1110,22 @@ def slicer_click(
+ 
+ 
+@@ -1098,22 +1110,24 @@
      return [*_window_shot({"done": done})]
+ 
+ 
 -@mcp.tool(title="Cloud printer status (through the slicer window)",
 -          annotations=_ann("Cloud printer status (through the slicer window)", open_world=True))
 +@mcp.tool(title="Cloud printer status",
@@ -1175,7 +1190,8 @@ index a40d673..e229cbd 100644
 +    printer: Annotated[str | None, Field(description="Cloud printer name or part of it. Omit if the account has one printer.")] = None,
  ) -> list:
 -    """Read a printer that's on Anycubic Cloud (LAN mode off) from the slicer window's Workbench screen.
--
++    """Read a printer that's on Anycubic Cloud (LAN mode off).
+ 
 -    Use it instead of printer_status when the printer's LAN mode is off, or when printer_status can't reach it. It
 -    switches the window to Workbench > Cloud Printer and reads it: printer and state (busy, idle, offline), job name,
 -    status and progress, layer, time left and total, estimated finish, nozzle and bed temperatures and targets, part
@@ -1184,8 +1200,6 @@ index a40d673..e229cbd 100644
 -    cloud counterpart of printer_camera_snapshot. Changes nothing on the printer; it only switches the window's tab
 -    and, with camera, starts and stops the stream. macOS only, needs the slicer open and
 -    signed in, plus Screen Recording and Accessibility permission for the app running this server."""
-+    """Read a printer that's on Anycubic Cloud (LAN mode off).
-+
 +    Use it instead of printer_status when the printer's LAN mode is off, or when printer_status can't reach it.
 +    On Linux (and any non-macOS system) it calls the Anycubic Cloud HTTP API directly with the sign-in the slicer
 +    app already holds: printer and state (idle, printing, paused, offline), current job, status, progress, layer,
@@ -1198,8 +1212,18 @@ index a40d673..e229cbd 100644
      meta, items, data = cloud.workbench(INSTALL)
      shot = cloud.SHOT.read_bytes()
      out: list = [Image(data=shot, format="png")]
-@@ -1158,4 +1172,28 @@ def print_from_slicer(
+@@ -1127,7 +1141,6 @@
+     _remember(meta, items)
+     return [*out, json.dumps(data)]
+ 
+-
+ @mcp.tool(title="Print through the slicer window (Anycubic Cloud)",
+           annotations=_ann("Print through the slicer window (Anycubic Cloud)", destructive=True, idempotent=False,
+                            open_world=True))
+@@ -1158,6 +1171,30 @@
      return [Image(data=cloud.SHOT.read_bytes(), format="png"), json.dumps(out)]
+ 
+ 
 +@mcp.tool(title="Send a print through Anycubic Cloud (direct API)",
 +          annotations=_ann("Send a print through Anycubic Cloud (direct API)", destructive=True, idempotent=False,
 +                           open_world=True))
@@ -1228,20 +1252,21 @@ index a40d673..e229cbd 100644
  @mcp.prompt()
  def setup_check() -> str:
 diff --git a/anycubic_slicer_mcp/slicer.py b/anycubic_slicer_mcp/slicer.py
-index 75cd610..351c343 100644
 --- a/anycubic_slicer_mcp/slicer.py
 +++ b/anycubic_slicer_mcp/slicer.py
-@@ -17,6 +17,6 @@ from xml.etree import ElementTree as ET
+@@ -17,7 +17,7 @@
  import numpy as np
+ 
  from . import gcode as gc
 -from .install import Install
 +from .install import Install, temp_root
  from .mesh import MESH_SUFFIXES, load_mesh, rotation
  from .presets import PresetError, PresetLibrary, flatten_for_cli
  from .settings import SettingRouter
-@@ -180,10 +180,26 @@ class Slicer:
+@@ -180,11 +180,27 @@
          except subprocess.TimeoutExpired as exc:
              raise SliceError(f"The slicer didn't finish within {timeout}s.") from exc
+ 
 +    def _visible_to_flatpak(self, path: Path) -> bool:
 +        """Flatpak only exposes the home folder and removable media by default."""
 +        roots = (Path.home(), Path("/media"), Path("/run/media"))
@@ -1267,7 +1292,7 @@ index 75cd610..351c343 100644
          stls = sorted(out.glob("*.stl"))
          if proc.returncode != 0 or not stls:
              raise SliceError(f"Couldn't convert {model.name} to STL: {_tail(proc)}")
-@@ -199,6 +215,7 @@ class Slicer:
+@@ -199,6 +215,7 @@
              paths.append(p)
          for name, mesh in req.extra_meshes:
              paths.append(mesh.save_stl(work / f"{name}.stl"))
@@ -1275,7 +1300,7 @@ index 75cd610..351c343 100644
          if req.rotation or req.scale:
              transformed = []
              for p in paths:
-@@ -229,7 +246,7 @@ class Slicer:
+@@ -229,7 +246,7 @@
          out_dir = Path(req.output_dir).expanduser() if req.output_dir else (first.expanduser().resolve().parent if first else Path.cwd())
          out_dir.mkdir(parents=True, exist_ok=True)
          name = _safe_name(req.output_name or (first.stem if first else req.extra_meshes[0][0]))
@@ -1284,7 +1309,7 @@ index 75cd610..351c343 100644
              work = Path(tmp)
              models = self.prepare_models(req, work)
              (work / "machine.json").write_text(json.dumps(cfg["machine"]), encoding="utf-8")
-@@ -243,8 +260,9 @@ class Slicer:
+@@ -243,8 +260,9 @@
              outdir.mkdir()
              args = ["--slice", str(int(req.plate)), "--arrange", "1" if req.arrange else "0",
                      "--orient", "1" if req.orient else "0",
@@ -1297,10 +1322,9 @@ index 75cd610..351c343 100644
              if req.object_filaments:
                  ids = [int(i) for i in req.object_filaments]
 diff --git a/tests/test_offline.py b/tests/test_offline.py
-index 21a1585..39b472d 100644
 --- a/tests/test_offline.py
 +++ b/tests/test_offline.py
-@@ -395,7 +395,7 @@ def test_every_tool_is_documented():
+@@ -395,7 +395,7 @@
      for t in tools:
          assert t.annotations and t.annotations.title, t.name
          printer_tool = t.name in {"find_printers", "printer_status", "printer_files", "printer_camera_snapshot", "control_print", "send_print",
