@@ -309,6 +309,359 @@ jobs:
         run: |
           nix build --no-link --show-trace ".#nixosConfigurations.${{ matrix.host }}.pkgs.epic-games-launcher"
 
+      - name: Detect Anycubic Slicer MCP package changes
+        id: anycubic
+        if: matrix.host == 'titan'
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          case "$GITHUB_EVENT_NAME" in
+            pull_request)
+              changed_files="$(git diff --name-only "$PR_BASE_SHA...$PR_HEAD_SHA")"
+              ;;
+            push)
+              changed_files="$(git diff --name-only "$PUSH_BEFORE_SHA" "$GITHUB_SHA")"
+              ;;
+            workflow_dispatch)
+              changed_files="$(git diff --name-only "$GITHUB_SHA^" "$GITHUB_SHA")"
+              ;;
+            *)
+              echo "::error::Unsupported event: $GITHUB_EVENT_NAME"
+              exit 1
+              ;;
+          esac
+
+          if printf '%s\n' "$changed_files" | grep -Eq '^(packages/anycubic-slicer-mcp\.nix|packages/anycubic-slicer-mcp-linux\.patch|modules/desktop/applications\.nix|flake\.nix|flake\.lock)        if: matrix.host == 'titan'
+        run: |
+          set -Eeuo pipefail
+
+          eac=".#nixosConfigurations.titan.config.eacnix"
+          test "$(nix eval --json "$eac.enable")" = "true"
+          test "$(nix eval --raw "$eac.vendor")" = "fedora"
+          test "$(nix eval --raw "$eac.mode")" = "specialisation"
+          test "$(nix eval --json "$eac.nvidia.enable")" = "false"
+          test "$(nix eval --raw "$eac.boot.label")" = "NixOS EAC"
+          test "$(nix eval --json "$eac.boot.addToBootOrder")" = "true"
+
+          # Normal gaming boot keeps the current nixpkgs kernel and xpadneo.
+          normal_kernel="$(nix eval --raw '.#nixosConfigurations.titan.config.boot.kernelPackages.kernel.modDirVersion')"
+          test "$(nix eval --json '.#nixosConfigurations.titan.config.hardware.xpadneo.enable')" = "true"
+
+          # The EAC specialisation uses Fedora's signed kernel and contains
+          # the vendor-compliant boot parameters and the Epic socket service.
+          eac_kernel="$(nix eval --raw '.#nixosConfigurations.titan.config.specialisation.eac.configuration.boot.kernelPackages.kernel.modDirVersion')"
+          grep -q '7.2.11-300.fc45' <<< "$eac_kernel"
+          test "$normal_kernel" != "$eac_kernel"
+
+          eac_params="$(nix eval --json '.#nixosConfigurations.titan.config.specialisation.eac.configuration.boot.kernelParams')"
+          jq -e 'index("lockdown=integrity") != null' <<< "$eac_params" >/dev/null
+          jq -e 'index("iommu.passthrough=0") != null' <<< "$eac_params" >/dev/null
+          jq -e 'index("sysctl.kernel.kexec_load_disabled=1") != null' <<< "$eac_params" >/dev/null
+
+          eac_lsm="$(nix eval --json '.#nixosConfigurations.titan.config.specialisation.eac.configuration.security.lsm')"
+          jq -e 'index("bpf") != null' <<< "$eac_lsm" >/dev/null
+          test "$(nix eval --raw '.#nixosConfigurations.titan.config.specialisation.eac.configuration.systemd.sockets.easyanticheat_eos.socketConfig.ListenSequentialPacket')" = "@easyanticheat_eos"
+
+          # xpadneo remains in the normal system, but eacnix excludes the
+          # locally built module from the specialisation's signed module tree.
+          eac_warnings="$(nix eval --json '.#nixosConfigurations.titan.config.specialisation.eac.configuration.warnings')"
+          jq -e 'any(.[]; contains("xpadneo") and contains("normal system still uses them"))' <<< "$eac_warnings" >/dev/null
+
+      - name: Verify Titan background build priority
+        if: matrix.host == 'titan'
+        run: |
+          test "$(nix eval --raw '.#nixosConfigurations.titan.config.nix.daemonCPUSchedPolicy')" = "idle"
+
+      - name: Verify Titan gaming memory policy
+        if: matrix.host == 'titan'
+        run: |
+          test "$(nix eval --json '.#nixosConfigurations.titan.config.zramSwap.enable')" = "true"
+          test "$(nix eval --raw '.#nixosConfigurations.titan.config.zramSwap.algorithm')" = "zstd"
+          test "$(nix eval --json '.#nixosConfigurations.titan.config.zramSwap.memoryPercent')" = "50"
+          test "$(nix eval --json '.#nixosConfigurations.titan.config.services.earlyoom.enable')" = "true"
+          test "$(nix eval --json '.#nixosConfigurations.titan.config.services.earlyoom.freeMemThreshold')" = "5"
+          test "$(nix eval --json '.#nixosConfigurations.titan.config.services.earlyoom.freeSwapThreshold')" = "5"
+          earlyoom_args="$(nix eval --json '.#nixosConfigurations.titan.config.services.earlyoom.extraArgs')"
+          jq -e 'index("--prefer") != null and index("(firefox|Web|Discord)") != null' <<< "$earlyoom_args" >/dev/null
+
+      - name: Verify unchanged server memory policy
+        if: matrix.host == 'atlas' || matrix.host == 'pico'
+        run: |
+          host="${{ matrix.host }}"
+          case "$host" in
+            atlas) zram_percent=75 ;;
+            pico) zram_percent=50 ;;
+            *) echo "::error::Unexpected server host: $host"; exit 1 ;;
+          esac
+          test "$(nix eval --raw ".#nixosConfigurations.$host.config.zramSwap.algorithm")" = "lz4"
+          test "$(nix eval --json ".#nixosConfigurations.$host.config.zramSwap.memoryPercent")" = "$zram_percent"
+          test "$(nix eval --json ".#nixosConfigurations.$host.config.services.earlyoom.freeMemThreshold")" = "5"
+          test "$(nix eval --json ".#nixosConfigurations.$host.config.services.earlyoom.freeSwapThreshold")" = "5"
+          test "$(nix eval --json ".#nixosConfigurations.$host.config.services.earlyoom.extraArgs")" = "[]"
+
+      - name: Verify Atlas runner and BuildKit lifecycle
+        if: matrix.host == 'atlas'
+        run: |
+          set -Eeuo pipefail
+
+          for runner in cauce cauce2 kigo; do
+            unit=".#nixosConfigurations.atlas.config.systemd.services.github-runner-$runner"
+
+            test "$(nix eval --json ".#nixosConfigurations.atlas.config.services.github-runners.$runner.ephemeral")" = "false"
+            test "$(nix eval --raw "$unit.serviceConfig.Restart")" = "always"
+            test "$(nix eval --raw "$unit.serviceConfig.RestartSec")" = "30s"
+            test "$(nix eval --raw "$unit.unitConfig.StartLimitIntervalSec")" = "15min"
+            test "$(nix eval --json "$unit.unitConfig.StartLimitBurst")" = "5"
+
+            # The upstream runner scripts use the NixOS service key for their
+            # registration state path. Keep it aligned with StateDirectory[0].
+            state_dirs="$(nix eval --json "$unit.serviceConfig.StateDirectory")"
+            jq -e --arg expected "github-runner/$runner" '.[0] == $expected' <<< "$state_dirs" >/dev/null
+
+            inaccessible="$(nix eval --json "$unit.serviceConfig.InaccessiblePaths")"
+            jq -e --arg expected "-/var/lib/github-runner/$runner/.current-token" 'index($expected) != null' <<< "$inaccessible" >/dev/null
+
+            # systemd marks DynamicUser id-mapped state mounts noexec by default.
+            # Re-enable execution only for the dedicated persistent workspace.
+            case "$runner" in
+              cauce) workspace="atlas-cauce" ;;
+              cauce2) workspace="atlas-cauce-2" ;;
+              kigo) workspace="atlas-kigo" ;;
+              *) echo "::error::Unknown runner: $runner"; exit 1 ;;
+            esac
+            exec_paths="$(nix eval --json "$unit.serviceConfig.ExecPaths")"
+            jq -e --arg expected "/var/lib/github-runner-work/$workspace" 'index($expected) != null' <<< "$exec_paths" >/dev/null
+
+            prestart="$(nix eval --json "$unit.serviceConfig.ExecStartPre")"
+            grep -Fq -- "github-runner-$runner-state-guard" <<< "$prestart"
+          done
+
+          buildkit=".#nixosConfigurations.atlas.config.systemd.services.github-buildkit"
+          test "$(nix eval --raw "$buildkit.serviceConfig.RestartSec")" = "30s"
+          test "$(nix eval --raw "$buildkit.unitConfig.StartLimitIntervalSec")" = "15min"
+          test "$(nix eval --json "$buildkit.unitConfig.StartLimitBurst")" = "5"
+          buildkit_exec="$(nix eval --raw "$buildkit.serviceConfig.ExecStart")"
+
+          for expected in \
+            "--oci-worker=true" \
+            "--oci-worker-binary=" \
+            "/runc" \
+            "--oci-worker-snapshotter=fuse-overlayfs" \
+            "--containerd-worker=false"; do
+            grep -Fq -- "$expected" <<< "$buildkit_exec"
+          done
+
+          # fuse-overlayfs resolves mount.fuse3 from the BuildKit daemon PATH.
+          # Keep the helper in the daemon's NixOS package path, not only on runners.
+          grep -Fq '      fuse3' modules/atlas/github-runners.nix
+
+      - name: Build headless server closure
+        if: matrix.host == 'atlas' || matrix.host == 'pico'
+        run: |
+          nix build --no-link --show-trace ".#nixosConfigurations.${{ matrix.host }}.config.system.build.toplevel"
+
+      - name: Build the declarative Nori desktop package
+        if: matrix.host == 'elytra' && steps.nori.outputs.required == 'true'
+        run: |
+          nix build --no-link --show-trace ".#packages.x86_64-linux.nori"
+
+      - name: Build the declarative Nori CLI package
+        if: matrix.host == 'elytra' && steps.nori.outputs.required == 'true'
+        run: |
+          nix build --no-link --show-trace ".#packages.x86_64-linux.nori-cli"
+
+  evaluate-server-stable-head:
+    needs: quality
+    name: Build Atlas and Pico with current stable 26.11
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out the candidate configuration
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - name: Resolve current stable branch heads once
+        id: stable
+        run: |
+          set -Eeuo pipefail
+          nixpkgs_ref="$(jq -er '.nodes["nixpkgs-stable"].original.ref' flake.lock)"
+          home_manager_ref="$(jq -er '.nodes["home-manager-stable"].original.ref' flake.lock)"
+
+          metadata="$(nix flake metadata --json --no-write-lock-file \
+            --override-input nixpkgs-stable "github:NixOS/nixpkgs/$nixpkgs_ref" \
+            --override-input home-manager-stable "github:nix-community/home-manager/$home_manager_ref" .)"
+
+          nixpkgs_rev="$(jq -er '.locks.nodes["nixpkgs-stable"].locked.rev' <<< "$metadata")"
+          home_manager_rev="$(jq -er '.locks.nodes["home-manager-stable"].locked.rev' <<< "$metadata")"
+          [[ "$nixpkgs_rev" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$home_manager_rev" =~ ^[0-9a-f]{40}$ ]]
+
+          {
+            echo "nixpkgs_rev=$nixpkgs_rev"
+            echo "home_manager_rev=$home_manager_rev"
+          } >> "$GITHUB_OUTPUT"
+
+          {
+            echo "## Stable server build inputs"
+            echo ""
+            echo "- Nixpkgs revision: $nixpkgs_rev"
+            echo "- Home Manager revision: $home_manager_rev"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Evaluate and build server configurations against current stable
+        env:
+          NIXPKGS_REV: ${{ steps.stable.outputs.nixpkgs_rev }}
+          HOME_MANAGER_REV: ${{ steps.stable.outputs.home_manager_rev }}
+        run: |
+          set -Eeuo pipefail
+          for host in atlas pico; do
+            nix_args=(
+              --override-input nixpkgs-stable "github:NixOS/nixpkgs/$NIXPKGS_REV"
+              --override-input home-manager-stable "github:nix-community/home-manager/$HOME_MANAGER_REV"
+            )
+
+            nix eval --no-write-lock-file "${nix_args[@]}" --show-trace --raw \
+              ".#nixosConfigurations.$host.config.system.build.toplevel.drvPath" >/dev/null
+
+            nix build --no-link --show-trace --print-build-logs --no-write-lock-file \
+              "${nix_args[@]}" \
+              ".#nixosConfigurations.$host.config.system.build.toplevel"
+          done
+
+  reboot-impact:
+    needs: [evaluate, evaluate-server-stable-head]
+    if: needs.evaluate.result == 'success' && needs.evaluate-server-stable-head.result == 'success'
+    name: Report Atlas and Pico reboot impact
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the candidate commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - name: Resolve comparison base
+        id: base
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          set -Eeuo pipefail
+          case "$GITHUB_EVENT_NAME" in
+            pull_request)
+              base_sha="$PR_BASE_SHA"
+              ;;
+            push)
+              base_sha="$PUSH_BEFORE_SHA"
+              if [[ "$base_sha" =~ ^0{40}$ ]]; then
+                base_sha="$(git rev-parse "$GITHUB_SHA^")"
+              fi
+              ;;
+            workflow_dispatch)
+              base_sha="$(git rev-parse "$GITHUB_SHA^")"
+              ;;
+            *)
+              echo "::error::Unsupported event: $GITHUB_EVENT_NAME"
+              exit 1
+              ;;
+          esac
+          [[ "$base_sha" =~ ^[0-9a-f]{40}$ ]]
+          echo "base_sha=$base_sha" >> "$GITHUB_OUTPUT"
+
+      - name: Compare server boot and critical package derivations
+        id: report
+        env:
+          BASE_SHA: ${{ steps.base.outputs.base_sha }}
+        run: |
+          set -Eeuo pipefail
+          base_dir="$RUNNER_TEMP/nixos-base"
+          git worktree add --detach "$base_dir" "$BASE_SHA"
+          report_file="$RUNNER_TEMP/nixos-reboot-impact.md"
+
+          set +e
+          bash scripts/nix-reboot-impact.sh "$base_dir" "$GITHUB_WORKSPACE" > "$report_file"
+          report_status=$?
+          set -e
+          cat "$report_file" >> "$GITHUB_STEP_SUMMARY"
+          echo "report_file=$report_file" >> "$GITHUB_OUTPUT"
+          echo "report_status=$report_status" >> "$GITHUB_OUTPUT"
+
+          if [[ "$report_status" -eq 2 ]]; then
+            echo "::warning::Reboot impact could not be determined for every component; inspect the report before deployment."
+          elif [[ "$report_status" -ne 0 ]]; then
+            echo "::error::Reboot impact report failed."
+            exit "$report_status"
+          fi
+
+      - name: Publish or update the reboot report on the PR
+        if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER_EVENT: ${{ github.event.pull_request.number }}
+          REPORT_FILE: ${{ steps.report.outputs.report_file }}
+          REPOSITORY: ${{ github.repository }}
+          BRANCH_NAME: ${{ github.ref_name }}
+          REPOSITORY_OWNER: ${{ github.repository_owner }}
+        run: |
+          set -Eeuo pipefail
+          pr_number="$PR_NUMBER_EVENT"
+          if [[ -z "$pr_number" ]]; then
+            pr_number="$(gh api --method GET "repos/$REPOSITORY/pulls" \
+              -f state=open -f base=main \
+              -f head="$REPOSITORY_OWNER:$BRANCH_NAME" \
+              -F per_page=100 --jq '.[0].number // empty')"
+          fi
+
+          if [[ -z "$pr_number" ]]; then
+            echo "No open PR is associated with this workflow run; report remains in the Actions summary."
+            exit 0
+          fi
+
+          body="<!-- nixos-reboot-impact -->"$'\n'"$(cat "$REPORT_FILE")"
+          comment_id="$(gh api --paginate "repos/$REPOSITORY/issues/$pr_number/comments" \
+            --jq '.[] | select(.body | contains("<!-- nixos-reboot-impact -->")) | .id' | head -n 1)"
+
+          if [[ -n "$comment_id" ]]; then
+            gh api --method PATCH "repos/$REPOSITORY/issues/comments/$comment_id" \
+              -f body="$body" >/dev/null
+            echo "Updated reboot impact comment on PR #$pr_number."
+          else
+            gh api --method POST "repos/$REPOSITORY/issues/$pr_number/comments" \
+              -f body="$body" >/dev/null
+            echo "Published reboot impact comment on PR #$pr_number."
+          fi
+; then
+            echo "required=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "required=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build Anycubic Slicer MCP package
+        if: matrix.host == 'titan' && steps.anycubic.outputs.required == 'true'
+        run: |
+          nix build --no-link --show-trace ".#packages.x86_64-linux.anycubic-slicer-mcp"
+
       - name: Verify Titan EAC Fedora specialisation
         if: matrix.host == 'titan'
         run: |
