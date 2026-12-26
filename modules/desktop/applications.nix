@@ -55,6 +55,7 @@
     discord
     fluxer-bin
     pi-coding-agent
+    chatgpt
 
     # Ofimática e idiomas.
     hunspell
