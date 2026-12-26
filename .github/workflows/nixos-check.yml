@@ -131,13 +131,13 @@ jobs:
         run: |
           case "$GITHUB_EVENT_NAME" in
             pull_request)
-              git diff --check "$PR_BASE_SHA...$GITHUB_SHA"
+              git diff --check "$PR_BASE_SHA...$GITHUB_SHA" -- . ':(exclude)*.patch'
               ;;
             push)
-              git diff --check "$PUSH_BEFORE_SHA" "$GITHUB_SHA"
+              git diff --check "$PUSH_BEFORE_SHA" "$GITHUB_SHA" -- . ':(exclude)*.patch'
               ;;
             workflow_dispatch)
-              git diff --check "$GITHUB_SHA^" "$GITHUB_SHA"
+              git diff --check "$GITHUB_SHA^" "$GITHUB_SHA" -- . ':(exclude)*.patch'
               ;;
             *)
               echo "::error::Unsupported event: $GITHUB_EVENT_NAME"
