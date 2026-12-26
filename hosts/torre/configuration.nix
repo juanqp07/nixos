@@ -68,6 +68,13 @@
     "HSA_OVERRIDE_GFX_VERSION" = "10.3.0";
   };
 
+  # scx_cosmos 1.1.8 sufrió dos "runnable task stall" con el kernel 7.3.9:
+  # el 25/12 a las 13:15 (watchdog sin responder 5 s, durante una partida) y
+  # el 26/12 a las 19:52 (hilo sin ejecutarse 6,742 s, con pageflip timeout de
+  # KWin y cuelgue temporal del escritorio). gaming.nix lo mantiene para
+  # Elytra; en Titan volvemos al scheduler por defecto del kernel.
+  services.scx-loader.enable = lib.mkForce false;
+
   # ---------------------------------------------------------
   # 3. SERVICIOS Y PAQUETES
   # scx/gamemode/zram/inotify/bluetooth heredados de modules/desktop/:

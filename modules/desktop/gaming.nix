@@ -78,7 +78,8 @@
   ];
 
   # scx-loader sustituye al módulo services.scx eliminado en nixpkgs.
-  # Gaming es el default compartido; Elytra selecciona Auto en su host.
+  # Gaming es el default compartido; Elytra selecciona Auto y Titan lo
+  # desactiva en su host tras los runnable task stall de scx_cosmos 1.1.8.
   services.scx-loader = {
     enable = true;
 

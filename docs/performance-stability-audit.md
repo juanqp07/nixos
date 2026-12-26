@@ -5,6 +5,8 @@
 
 > **Actualización de política gaming (18 de diciembre de 2026):** ambos escritorios usan ahora ZRAM `zstd` al 50 % (~8 GiB lógicos sobre 16 GiB) y `earlyoom` con umbrales 5 %/5 % más `--prefer '(firefox|Web|Discord)'` en `modules/desktop/gaming.nix`. Atlas y Pico conservan su política de servidor sin cambios. El detalle y la evidencia del kill de Overwatch están en `docs/elytra-resource-management.md`.
 
+> **Actualización de Titan (26 de diciembre de 2026):** `scx_cosmos` 1.1.8 queda desactivado en `hosts/torre/configuration.nix` (`services.scx-loader.enable = lib.mkForce false`) y Titan vuelve al scheduler por defecto del kernel. El journal del kernel y de `scx_loader` registró dos `runnable task stall` en dos días con el kernel 7.3.9: el 25 de diciembre a las 13:15 (`watchdog failed to check in for 5.001s`, durante una partida) y el 26 de diciembre a las 19:52 (`Thread Pool Wor[146407] failed to run for 6.742s`), con `Pageflip timed out!` y cuelgue temporal del hilo principal de KWin. Elytra conserva `scx_cosmos` en modo `Auto`. La decisión de octubre de «mantener con vigilancia» en Titan queda sustituida por esta evidencia.
+
 ## Cambios aplicados en esta revisión
 
 ### Política común de memoria con zram
@@ -84,7 +86,7 @@ Fuentes: [NixOS NVIDIA](https://wiki.nixos.org/wiki/NVIDIA), [NixOS kernel](http
 
 ### `titan` — torre Ryzen + RX 6700 XT
 
-**Se mantiene:** `amd_pstate=active`, AMDGPU, OpenCL, LACT/overdrive y `HSA_OVERRIDE_GFX_VERSION=10.3.0`.
+**Se mantiene:** `amd_pstate=active`, AMDGPU, OpenCL, LACT/overdrive y `HSA_OVERRIDE_GFX_VERSION=10.3.0`. (`scx_cosmos` se retiró de Titan el 26 de diciembre de 2026; ver la actualización superior.)
 
 - El kernel documenta que `amd_pstate=active` utiliza el driver amd-pstate EPP para enviar al firmware una preferencia de rendimiento/eficiencia cuando la plataforma soporta CPPC. Se conserva; la evaluación del flake no verifica que el firmware esté usando ese modo en tiempo de ejecución.
 - `HSA_OVERRIDE_GFX_VERSION` es una anulación de compatibilidad para el runtime HSA/ROCm, no una optimización genérica de FPS. Se conserva porque puede estar relacionada con cargas locales de cómputo. Si una aplicación ROCm detecta la GPU mal, conviene limitar el ajuste a esa aplicación en vez de exportarlo globalmente; primero hay que verificar qué aplicaciones lo usan.

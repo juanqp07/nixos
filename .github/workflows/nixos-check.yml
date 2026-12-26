@@ -398,6 +398,7 @@ jobs:
           test "$(nix eval --json '.#nixosConfigurations.titan.config.services.earlyoom.freeSwapThreshold')" = "5"
           earlyoom_args="$(nix eval --json '.#nixosConfigurations.titan.config.services.earlyoom.extraArgs')"
           jq -e 'index("--prefer") != null and index("(firefox|Web|Discord)") != null' <<< "$earlyoom_args" >/dev/null
+          test "$(nix eval --json '.#nixosConfigurations.titan.config.services.scx-loader.enable')" = "false"
 
       - name: Verify unchanged server memory policy
         if: matrix.host == 'atlas' || matrix.host == 'pico'
