@@ -6,6 +6,26 @@
 }:
 
 {
+  # Workaround temporal para Nixpkgs con Python 3.14.11: la documentación
+  # falla porque Sphinx resuelve html_search_scorer respecto al directorio de
+  # compilación. Upstream lo corrigió en NixOS/nixpkgs#607275 (12ac6567e2f5);
+  # retirar cuando el pin de nixos-unstable incluya ese commit.
+  nixpkgs.overlays = [
+    (final: prev: {
+      python3 = prev.python3.overrideAttrs (old: {
+        passthru = old.passthru // {
+          doc =
+            if old.version == "3.14.11" then
+              old.passthru.doc.overrideAttrs (_: {
+                preBuildSphinx = "ln -s Doc/tools tools";
+              })
+            else
+              old.passthru.doc;
+        };
+      });
+    })
+  ];
+
   # ============================================================
   # BOOT (x86_64 con UEFI; en Pi 4 lo gestiona extlinux + U-Boot)
   # ============================================================

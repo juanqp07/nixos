@@ -55,6 +55,7 @@
     discord
     fluxer-bin
     pi-coding-agent
+    chatgpt
 
     # Ofimática e idiomas.
     hunspell
@@ -109,6 +110,7 @@
     lmstudio
     android-tools
     zed-editor
+    gnome-boxes
 
     # Servidor MCP para la app Anycubic Slicer Next instalada como Flatpak.
     (callPackage ../../packages/anycubic-slicer-mcp.nix { })
