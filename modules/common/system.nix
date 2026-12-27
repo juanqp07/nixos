@@ -6,10 +6,15 @@
 }:
 
 {
-  # Workaround temporal para Nixpkgs con Python 3.14.11: la documentación
-  # falla porque Sphinx resuelve html_search_scorer respecto al directorio de
-  # compilación. Upstream lo corrigió en NixOS/nixpkgs#607275 (12ac6567e2f5);
-  # retirar cuando el pin de nixos-unstable incluya ese commit.
+  # Workarounds temporales para el pin de nixpkgs del 24/12/2026:
+  # - Python 3.14.11: la documentación falla porque Sphinx resuelve
+  #   html_search_scorer respecto al directorio de compilación. Corregido en
+  #   NixOS/nixpkgs#607275 (12ac6567e2f5).
+  # - gnustep-base 1.29.0: falla al compilar con Clang 23. Corregido en
+  #   NixOS/nixpkgs#607236 (4b62218817f7).
+  # - ollama-vulkan 0.40.25: intenta descargar shaderc en el sandbox; se
+  #   preparan las fuentes locales como en NixOS/nixpkgs#606755.
+  # Retirar cuando el pin de nixos-unstable incluya esos cambios.
   nixpkgs.overlays = [
     (final: prev: {
       python3 = prev.python3.overrideAttrs (old: {
@@ -23,6 +28,52 @@
               old.passthru.doc;
         };
       });
+
+      gnustep-base = prev.gnustep-base.overrideAttrs (old: {
+        patches =
+          let
+            current = old.patches or [ ];
+            fixes = [
+              {
+                url = "https://github.com/gnustep/libs-base/commit/bace6f54fd5fb882cb3adc79c87cc82d5c6d9c70.patch";
+                hash = "sha256-+dYOpMulyB2A4O2yILrE0EhrerEmhmN1jY4xwgdxcYo=";
+              }
+              {
+                url = "https://github.com/gnustep/libs-base/commit/4a61eee44f537e5f83f68d447c29a6e5b6e40fdc.patch";
+                hash = "sha256-f3v4JxHnUnIoyfecXx4B051OKyWXLLpHrUZbP9N4WYI=";
+              }
+            ];
+            missing = builtins.filter (
+              fix: !(builtins.any (patch: (patch.url or "") == fix.url) current)
+            ) fixes;
+          in
+          current ++ map (fix: prev.fetchpatch { inherit (fix) url hash; }) missing;
+      });
+
+      # Ollama 0.40.25 con Vulkan intenta descargar shaderc en el sandbox;
+      # preparamos las fuentes locales como en NixOS/nixpkgs#606755.
+      ollama-vulkan = prev.ollama-vulkan.overrideAttrs (
+        old:
+        if old.version != "0.40.25" then
+          { }
+        else
+          let
+            shadercDeps = prev.runCommand "llama-cpp-shaderc-deps" { } ''
+              mkdir -p $out/third_party
+              cp -r ${prev.shaderc.src}/* $out/
+              chmod -R +w $out
+              ln -s ${prev.glslang.src} $out/third_party/glslang
+              ln -s ${prev.spirv-tools.src} $out/third_party/spirv-tools
+              ln -s ${prev.spirv-headers.src} $out/third_party/spirv-headers
+            '';
+          in
+          {
+            nativeBuildInputs = (old.nativeBuildInputs or [ ]) ++ [ prev.python3 ];
+            cmakeFlags = (old.cmakeFlags or [ ]) ++ [
+              "-DGGML_VULKAN_SHADERC_SOURCE_DIR=${shadercDeps}"
+            ];
+          }
+      );
     })
   ];
 
