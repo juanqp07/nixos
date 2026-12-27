@@ -101,6 +101,9 @@ in
       # @s-berdia/opencode-router lanza su CLI con este runtime.
       nodejs_24
 
+      # Go.
+      go
+
       # Compilación de extensiones y dependencias nativas.
       gcc
       clang
