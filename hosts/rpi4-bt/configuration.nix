@@ -139,7 +139,9 @@
   hardware.enableAllHardware = lib.mkForce false;
 
   # Routing del Bluetooth integrado de la Pi 4.
-  hardware.raspberry-pi."4".bluetooth.enable = true;
+  # hardware.bluetooth.enable ya se activa en modules/palco/bluetooth.nix.
+  # U-Boot debe conservar el device tree y la configuración de firmware.
+  boot.loader.generic-extlinux-compatible.useGenerationDeviceTree = false;
 
   boot.kernelModules = [
     "hci_uart"
@@ -149,7 +151,7 @@
   # El audio del perfil Raspberry Pi ya proporciona el overlay
   # necesario. Evitamos audio.enable porque nuestra combinación
   # actual puede generar audio-on-overlay y FDT_ERR_NOTFOUND.
-  hardware.raspberry-pi."4".audio.enable = false;
+  hardware.raspberry-pi.audio.enable = false;
 
   hardware.raspberry-pi.configtxt.settings.all = {
     audio_pwm_mode = 2;
