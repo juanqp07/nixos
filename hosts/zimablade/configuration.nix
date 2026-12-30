@@ -105,7 +105,7 @@
       # El token de inscripción se guarda fuera del repositorio en agent.env.
       containers.arcane-agent = {
         # Mantener el agente alineado con el Manager estable de Atlas.
-        image = "ghcr.io/getarcaneapp/agent:v3.5.0@sha256:7cbbc527f375cc85f09f609efd740096d6e64bc896ccb35750282b7f0d46c760";
+        image = "ghcr.io/getarcaneapp/agent:v3.5.1@sha256:91778d6d9c3ff1c2c7b820e10132c7d5b2d32e25daacaf6a272eac6527ae6a70";
         autoStart = true;
 
         environment = {
