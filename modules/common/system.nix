@@ -12,7 +12,7 @@
   #   NixOS/nixpkgs#607275 (12ac6567e2f5).
   # - gnustep-base 1.29.0: falla al compilar con Clang 23. Corregido en
   #   NixOS/nixpkgs#607236 (4b62218817f7).
-  # - ollama-vulkan 0.40.25: intenta descargar shaderc en el sandbox; se
+  # - ollama-vulkan 0.40.26: intenta descargar shaderc en el sandbox; se
   #   preparan las fuentes locales como en NixOS/nixpkgs#606755.
   # Retirar cuando el pin de nixos-unstable incluya esos cambios.
   nixpkgs.overlays = [
@@ -50,21 +50,46 @@
           current ++ map (fix: prev.fetchpatch { inherit (fix) url hash; }) missing;
       });
 
-      # Ollama 0.40.25 con Vulkan intenta descargar shaderc en el sandbox;
-      # preparamos las fuentes locales como en NixOS/nixpkgs#606755.
+      # Ollama 0.40.26 con Vulkan intenta descargar shaderc en el sandbox;
+      # preparamos las fuentes locales como en NixOS/nixpkgs#606755 con las
+      # revisiones que fija llama.cpp en ggml-vulkan/cmake/shaderc/sources.json.
       ollama-vulkan = prev.ollama-vulkan.overrideAttrs (
         old:
-        if old.version != "0.40.25" then
+        if old.version != "0.40.26" then
           { }
         else
           let
+            shadercSrc = prev.fetchFromGitHub {
+              owner = "google";
+              repo = "shaderc";
+              rev = "b64fd42c4a2a9d501c47aca5d3571f7673a5e9cc";
+              hash = "sha256-T9+bpLgBQc3XmyMKL3l2Us6ZJ2d7LZJL/FpSCgA3OfE=";
+            };
+            glslangSrc = prev.fetchFromGitHub {
+              owner = "KhronosGroup";
+              repo = "glslang";
+              rev = "e1b562a8bed273a02f30b59b66a5d499793cede5";
+              hash = "sha256-Dg51nelPWj19Ug1Eo2NFerDoSxEB0mo8VWsRWkNgcn8=";
+            };
+            spirvToolsSrc = prev.fetchFromGitHub {
+              owner = "KhronosGroup";
+              repo = "SPIRV-Tools";
+              rev = "ef96ed763b43b59b33b31b362f09a02b729fa1c9";
+              hash = "sha256-EYMtZe3gcskWKgJ1VTS89poc/RyuzmcnJiOys5qfrwU=";
+            };
+            spirvHeadersSrc = prev.fetchFromGitHub {
+              owner = "KhronosGroup";
+              repo = "SPIRV-Headers";
+              rev = "04fd3caa1e8267e4d95c806cad901181728e1006";
+              hash = "sha256-RFOwYoGsiGKwUWQqhq2cruLM5oZZPALShn2cR7aUwGw=";
+            };
             shadercDeps = prev.runCommand "llama-cpp-shaderc-deps" { } ''
               mkdir -p $out/third_party
-              cp -r ${prev.shaderc.src}/* $out/
+              cp -r ${shadercSrc}/* $out/
               chmod -R +w $out
-              ln -s ${prev.glslang.src} $out/third_party/glslang
-              ln -s ${prev.spirv-tools.src} $out/third_party/spirv-tools
-              ln -s ${prev.spirv-headers.src} $out/third_party/spirv-headers
+              ln -s ${glslangSrc} $out/third_party/glslang
+              ln -s ${spirvToolsSrc} $out/third_party/spirv-tools
+              ln -s ${spirvHeadersSrc} $out/third_party/spirv-headers
             '';
           in
           {
