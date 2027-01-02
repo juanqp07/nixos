@@ -47,7 +47,7 @@ screenshot-path "~/Pictures/Screenshots/Screenshot from %Y-%m-%d %H-%M-%S.png"
 
 binds {
     // Ayuda: muestra las combinaciones configuradas en esta sesión.
-    Mod+Shift+Slash hotkey-overlay-title="Mostrar ayuda de atajos" {
+    Mod+F1 hotkey-overlay-title="Mostrar ayuda de atajos" {
         show-hotkey-overlay
     }
 
