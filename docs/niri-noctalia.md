@@ -22,7 +22,7 @@ se instala mediante Home Manager solo en los dos equipos de escritorio.
 
 | Atajo | Acción |
 | --- | --- |
-| Super + Shift + / | Mostrar la chuleta de atajos |
+| Super + F1 | Mostrar la chuleta de atajos |
 | Super + Space o Super + D | Abrir el lanzador Noctalia |
 | Super + S | Centro de control |
 | Super + Shift + , | Ajustes de Noctalia |
