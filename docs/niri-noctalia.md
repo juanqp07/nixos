@@ -4,6 +4,10 @@ Titan y Elytra mantienen KDE Plasma como sesión predeterminada y añaden Niri
 con Noctalia como sesión Wayland alternativa. Noctalia se inicia desde la
 configuración de Niri, no como servicio global: no se carga al entrar en Plasma.
 
+El agente de autenticación Polkit se inicia únicamente en Niri. No se instala
+su entrada XDG global, por lo que KDE conserva su agente habitual. Niri también
+incluye XWayland Satellite para aplicaciones X11 que lo necesiten.
+
 ## Seleccionar la sesión
 
 1. Cierra la sesión actual.
@@ -25,6 +29,7 @@ se instala mediante Home Manager solo en los dos equipos de escritorio.
 | Super + Enter | Abrir Konsole |
 | Super + E | Abrir Dolphin |
 | Super + B | Abrir Firefox |
+| Super + L | Bloquear sesión |
 | Alt + Tab | Cambiar de ventana |
 | Super + Q | Cerrar ventana |
 | Super + flechas | Cambiar el foco |
@@ -40,8 +45,8 @@ se instala mediante Home Manager solo en los dos equipos de escritorio.
 Las teclas de volumen y brillo del portátil utilizan los controles de Noctalia.
 Las capturas usan Print, Ctrl + Print y Alt + Print para pantalla, monitor y ventana.
 
-La chuleta de Niri se genera a partir de los atajos con título. Los atajos sin
-título siguen funcionando, pero no aparecen como acciones destacadas.
+La chuleta de Niri muestra los atajos con título. Los atajos sin título siguen
+funcionando, pero no se presentan como acciones destacadas.
 
 ## Validación y despliegue
 
