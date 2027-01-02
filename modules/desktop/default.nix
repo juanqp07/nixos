@@ -4,6 +4,7 @@
   imports = [
     ./base.nix
     ./plasma.nix
+    ./niri-noctalia.nix
     ./audio-bluetooth.nix
     ./virtualization.nix
     ./gaming.nix

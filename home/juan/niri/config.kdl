@@ -1,0 +1,181 @@
+// Niri + Noctalia para Titan y Elytra.
+// Super = tecla Windows. Super+Shift+/ abre la chuleta de atajos.
+
+input {
+    keyboard {
+        xkb {
+            layout "es"
+        }
+    }
+
+    // El tap-to-click solo afecta a los touchpads; en Titan no tiene efecto.
+    touchpad {
+        tap
+        natural-scroll
+    }
+}
+
+layout {
+    gaps 12
+    center-focused-column "on-overflow"
+
+    default-column-width {
+        proportion 0.5
+    }
+
+    focus-ring {
+        width 3
+        active-color "#89b4fa"
+        inactive-color "#45475a"
+    }
+}
+
+// Ambos procesos se ejecutan únicamente dentro de la sesión Niri.
+spawn-at-startup "noctalia"
+spawn-at-startup "@POLKIT_GNOME_AGENT@"
+
+hotkey-overlay {
+}
+
+// Las ventanas Picture-in-Picture de Firefox no ocupan una columna completa.
+window-rule {
+    match app-id=r#"firefox$"# title="^Picture-in-Picture$"
+    open-floating true
+}
+
+screenshot-path "~/Pictures/Screenshots/Screenshot from %Y-%m-%d %H-%M-%S.png"
+
+binds {
+    // Ayuda: muestra las combinaciones configuradas en esta sesión.
+    Mod+F1 hotkey-overlay-title="Mostrar ayuda de atajos" {
+        show-hotkey-overlay
+    }
+
+    // Escritorio y aplicaciones: atajos familiares y fáciles de recordar.
+    Mod+Space hotkey-overlay-title="Abrir lanzador de aplicaciones" {
+        spawn-sh "noctalia msg panel-toggle launcher"
+    }
+    Mod+D hotkey-overlay-title="Buscar aplicaciones" {
+        spawn-sh "noctalia msg panel-toggle launcher"
+    }
+    Mod+S hotkey-overlay-title="Abrir centro de control" {
+        spawn-sh "noctalia msg panel-toggle control-center"
+    }
+    Mod+Shift+Comma hotkey-overlay-title="Abrir ajustes de Noctalia" {
+        spawn-sh "noctalia msg settings-toggle"
+    }
+    Mod+Return hotkey-overlay-title="Abrir terminal (Konsole)" {
+        spawn "konsole"
+    }
+    Mod+E hotkey-overlay-title="Abrir archivos (Dolphin)" {
+        spawn "dolphin"
+    }
+    Mod+B hotkey-overlay-title="Abrir navegador (Firefox)" {
+        spawn "firefox"
+    }
+    Mod+L hotkey-overlay-title="Bloquear sesión" {
+        spawn-sh "noctalia msg session lock"
+    }
+
+    // Alternador visual de ventanas de Noctalia.
+    Alt+Tab hotkey-overlay-title="Cambiar de ventana" {
+        spawn-sh "noctalia msg window-switcher hold"
+    }
+    Alt+Shift+Tab hotkey-overlay-title="Cambiar de ventana hacia atrás" {
+        spawn-sh "noctalia msg window-switcher hold reverse"
+    }
+
+    // Ventanas: flechas para moverse; Ctrl + flechas para reordenar.
+    Mod+Q repeat=false hotkey-overlay-title="Cerrar ventana" {
+        close-window
+    }
+    Alt+F4 repeat=false {
+        close-window
+    }
+
+    Mod+Left hotkey-overlay-title="Enfocar columna izquierda" { focus-column-left; }
+    Mod+Right hotkey-overlay-title="Enfocar columna derecha" { focus-column-right; }
+    Mod+Up hotkey-overlay-title="Enfocar ventana superior" { focus-window-up; }
+    Mod+Down hotkey-overlay-title="Enfocar ventana inferior" { focus-window-down; }
+
+    Mod+Ctrl+Left hotkey-overlay-title="Mover columna a la izquierda" { move-column-left; }
+    Mod+Ctrl+Right hotkey-overlay-title="Mover columna a la derecha" { move-column-right; }
+    Mod+Ctrl+Up hotkey-overlay-title="Mover ventana arriba" { move-window-up; }
+    Mod+Ctrl+Down hotkey-overlay-title="Mover ventana abajo" { move-window-down; }
+
+    Mod+Shift+Left hotkey-overlay-title="Enfocar monitor izquierdo" { focus-monitor-left; }
+    Mod+Shift+Right hotkey-overlay-title="Enfocar monitor derecho" { focus-monitor-right; }
+    Mod+Shift+Up hotkey-overlay-title="Enfocar monitor superior" { focus-monitor-up; }
+    Mod+Shift+Down hotkey-overlay-title="Enfocar monitor inferior" { focus-monitor-down; }
+
+    Mod+Shift+Ctrl+Left hotkey-overlay-title="Enviar columna al monitor izquierdo" { move-column-to-monitor-left; }
+    Mod+Shift+Ctrl+Right hotkey-overlay-title="Enviar columna al monitor derecho" { move-column-to-monitor-right; }
+    Mod+Shift+Ctrl+Up hotkey-overlay-title="Enviar columna al monitor superior" { move-column-to-monitor-up; }
+    Mod+Shift+Ctrl+Down hotkey-overlay-title="Enviar columna al monitor inferior" { move-column-to-monitor-down; }
+
+    // Espacios de trabajo: Super + número para ir; Ctrl para enviar la ventana.
+    Mod+Page_Down hotkey-overlay-title="Espacio de trabajo siguiente" { focus-workspace-down; }
+    Mod+Page_Up hotkey-overlay-title="Espacio de trabajo anterior" { focus-workspace-up; }
+    Mod+Tab hotkey-overlay-title="Volver al espacio de trabajo anterior" { focus-workspace-previous; }
+
+    Mod+1 hotkey-overlay-title="Ir al espacio de trabajo 1" { focus-workspace 1; }
+    Mod+2 hotkey-overlay-title="Ir al espacio de trabajo 2" { focus-workspace 2; }
+    Mod+3 hotkey-overlay-title="Ir al espacio de trabajo 3" { focus-workspace 3; }
+    Mod+4 hotkey-overlay-title="Ir al espacio de trabajo 4" { focus-workspace 4; }
+    Mod+5 hotkey-overlay-title="Ir al espacio de trabajo 5" { focus-workspace 5; }
+    Mod+6 hotkey-overlay-title="Ir al espacio de trabajo 6" { focus-workspace 6; }
+    Mod+7 hotkey-overlay-title="Ir al espacio de trabajo 7" { focus-workspace 7; }
+    Mod+8 hotkey-overlay-title="Ir al espacio de trabajo 8" { focus-workspace 8; }
+    Mod+9 hotkey-overlay-title="Ir al espacio de trabajo 9" { focus-workspace 9; }
+
+    Mod+Ctrl+1 hotkey-overlay-title="Enviar ventana al espacio 1" { move-column-to-workspace 1; }
+    Mod+Ctrl+2 hotkey-overlay-title="Enviar ventana al espacio 2" { move-column-to-workspace 2; }
+    Mod+Ctrl+3 hotkey-overlay-title="Enviar ventana al espacio 3" { move-column-to-workspace 3; }
+    Mod+Ctrl+4 hotkey-overlay-title="Enviar ventana al espacio 4" { move-column-to-workspace 4; }
+    Mod+Ctrl+5 hotkey-overlay-title="Enviar ventana al espacio 5" { move-column-to-workspace 5; }
+    Mod+Ctrl+6 hotkey-overlay-title="Enviar ventana al espacio 6" { move-column-to-workspace 6; }
+    Mod+Ctrl+7 hotkey-overlay-title="Enviar ventana al espacio 7" { move-column-to-workspace 7; }
+    Mod+Ctrl+8 hotkey-overlay-title="Enviar ventana al espacio 8" { move-column-to-workspace 8; }
+    Mod+Ctrl+9 hotkey-overlay-title="Enviar ventana al espacio 9" { move-column-to-workspace 9; }
+
+    // Distribución y tamaño de ventanas.
+    Mod+R hotkey-overlay-title="Cambiar anchura de columna" {
+        switch-preset-column-width
+    }
+    Mod+Shift+R hotkey-overlay-title="Cambiar anchura hacia atrás" {
+        switch-preset-column-width-back
+    }
+    Mod+F hotkey-overlay-title="Maximizar columna" {
+        maximize-column
+    }
+    Mod+Shift+F hotkey-overlay-title="Pantalla completa" {
+        fullscreen-window
+    }
+    Mod+V hotkey-overlay-title="Alternar ventana flotante" {
+        toggle-window-floating
+    }
+
+    // Soltar Super después de pulsarlo muestra todos los espacios de trabajo.
+    Mod {
+        release {
+            toggle-overview
+        }
+    }
+
+    // Audio y brillo: Noctalia muestra el OSD y aplica los cambios.
+    XF86AudioRaiseVolume allow-when-locked=true { spawn-sh "noctalia msg volume-up"; }
+    XF86AudioLowerVolume allow-when-locked=true { spawn-sh "noctalia msg volume-down"; }
+    XF86AudioMute allow-when-locked=true { spawn-sh "noctalia msg volume-mute"; }
+    XF86MonBrightnessUp allow-when-locked=true { spawn-sh "noctalia msg brightness-up"; }
+    XF86MonBrightnessDown allow-when-locked=true { spawn-sh "noctalia msg brightness-down"; }
+
+    // Capturas de pantalla.
+    Print hotkey-overlay-title="Capturar pantalla" { screenshot; }
+    Ctrl+Print hotkey-overlay-title="Capturar monitor" { screenshot-screen; }
+    Alt+Print hotkey-overlay-title="Capturar ventana" { screenshot-window; }
+
+    // Salir de Niri requiere confirmación para evitar cierres accidentales.
+    Mod+Shift+E hotkey-overlay-title="Cerrar sesión Niri" {
+        quit
+    }
+}
